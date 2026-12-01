@@ -1,0 +1,342 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: default deny catch-all
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Reusable Security Primitives ---
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidSlug(slug) {
+      return slug is string && slug.size() >= 2 && slug.size() <= 160 && slug.matches('^[a-z0-9]+(?:-[a-z0-9]+)*$');
+    }
+
+    function isAdmin() {
+      return isVerifiedUser()
+        && exists(/databases/$(database)/documents/admins/$(request.auth.uid));
+    }
+
+    // --- Validation Blueprints (Anti-Update-Gap) ---
+    function isValidAdmin(data) {
+      return data.keys().hasAll(['uid', 'name', 'email', 'role', 'createdAt'])
+        && data.keys().hasOnly(['uid', 'name', 'email', 'role', 'createdAt'])
+        && data.uid is string && data.uid == request.auth.uid && data.uid.size() >= 1 && data.uid.size() <= 128
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 100
+        && data.email is string && data.email.size() >= 5 && data.email.size() <= 200
+        && data.email == request.auth.token.email
+        && data.role is string && data.role == 'admin'
+        && data.createdAt is timestamp;
+    }
+
+    function isValidBootstrap(data) {
+      return data.keys().hasAll(['initialized', 'createdAt'])
+        && data.keys().hasOnly(['initialized', 'createdAt'])
+        && data.initialized is bool && data.initialized == true
+        && data.createdAt is timestamp;
+    }
+
+    function isValidCategory(data) {
+      return data.keys().hasAll(['name', 'slug', 'description', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['name', 'slug', 'description', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 100
+        && isValidSlug(data.slug)
+        && data.description is string && data.description.size() <= 400
+        && data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAuthor(data) {
+      return data.keys().hasAll(['name', 'slug', 'designation', 'bio', 'avatarUrl', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['name', 'slug', 'designation', 'bio', 'avatarUrl', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 100
+        && isValidSlug(data.slug)
+        && data.designation is string && data.designation.size() <= 120
+        && data.bio is string && data.bio.size() <= 600
+        && data.avatarUrl is string && data.avatarUrl.size() <= 1000
+        && data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidFaqList(faqs) {
+      return faqs is list
+        && faqs.size() <= 20
+        && (faqs.size() == 0 || (
+          faqs[0] is map
+          && faqs[0].keys().hasAll(['question', 'answer'])
+          && faqs[0].keys().hasOnly(['question', 'answer'])
+          && faqs[0].question is string && faqs[0].question.size() >= 1 && faqs[0].question.size() <= 300
+          && faqs[0].answer is string && faqs[0].answer.size() >= 1 && faqs[0].answer.size() <= 2000
+        ));
+    }
+
+    function isValidStringList(items, maxItems, maxItemLen) {
+      return items is list
+        && items.size() <= maxItems
+        && (items.size() == 0 || (
+          items[0] is string
+          && items[0].size() >= 1
+          && items[0].size() <= maxItemLen
+        ));
+    }
+
+    function isValidBlog(data) {
+      return data.keys().hasAll([
+          'title', 'slug', 'excerpt', 'contentHtml', 'featuredImage', 'imageAlt',
+          'categoryId', 'categoryName', 'categorySlug', 'authorId', 'authorName',
+          'status', 'metaTitle', 'metaDescription', 'focusKeyword', 'canonicalUrl',
+          'robots', 'ogTitle', 'ogDescription', 'ogImage', 'faqs', 'showLeadForm',
+          'scheduledAt', 'publishedAt', 'createdBy', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'title', 'slug', 'excerpt', 'contentHtml', 'featuredImage', 'imageAlt',
+          'imageTitle', 'categoryId', 'categoryName', 'categorySlug', 'categoryIds',
+          'categoryNames', 'tags', 'authorId', 'authorName', 'status', 'metaTitle',
+          'metaDescription', 'focusKeyword', 'primaryKeyword', 'canonicalUrl',
+          'robots', 'ogTitle', 'ogDescription', 'ogImage', 'faqs', 'showLeadForm',
+          'scheduledAt', 'publishedAt', 'createdBy', 'createdAt', 'updatedAt'
+        ])
+        && data.title is string && data.title.size() >= 3 && data.title.size() <= 220
+        && isValidSlug(data.slug)
+        && data.excerpt is string && data.excerpt.size() <= 600
+        && data.contentHtml is string && data.contentHtml.size() <= 120000
+        && data.featuredImage is string && data.featuredImage.size() <= 1000
+        && data.imageAlt is string && data.imageAlt.size() <= 300
+        && (!('imageTitle' in data) || (data.imageTitle is string && data.imageTitle.size() <= 200))
+        && isValidId(data.categoryId)
+        && data.categoryName is string && data.categoryName.size() >= 1 && data.categoryName.size() <= 100
+        && isValidSlug(data.categorySlug)
+        && (!('categoryIds' in data) || isValidStringList(data.categoryIds, 15, 128))
+        && (!('categoryNames' in data) || isValidStringList(data.categoryNames, 15, 100))
+        && (!('tags' in data) || isValidStringList(data.tags, 20, 60))
+        && isValidId(data.authorId)
+        && data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 100
+        && data.status in ['draft', 'pending_review', 'published', 'scheduled']
+        && data.metaTitle is string && data.metaTitle.size() <= 160
+        && data.metaDescription is string && data.metaDescription.size() <= 320
+        && data.focusKeyword is string && data.focusKeyword.size() <= 160
+        && (!('primaryKeyword' in data) || (data.primaryKeyword is string && data.primaryKeyword.size() <= 160))
+        && data.canonicalUrl is string && data.canonicalUrl.size() <= 500
+        && data.robots in ['index, follow', 'noindex, follow', 'noindex, nofollow']
+        && data.ogTitle is string && data.ogTitle.size() <= 160
+        && data.ogDescription is string && data.ogDescription.size() <= 320
+        && data.ogImage is string && data.ogImage.size() <= 1000
+        && isValidFaqList(data.faqs)
+        && data.showLeadForm is bool
+        && data.scheduledAt is string && data.scheduledAt.size() <= 40
+        && data.publishedAt is string && data.publishedAt.size() <= 40
+        && data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMedia(data) {
+      return data.keys().hasAll(['name', 'url', 'altText', 'mimeType', 'sizeBytes', 'uploadedBy', 'createdAt'])
+        && data.keys().hasOnly(['name', 'url', 'altText', 'mimeType', 'sizeBytes', 'uploadedBy', 'createdAt'])
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 200
+        && data.url is string && data.url.size() >= 1 && data.url.size() <= 1000
+        && data.altText is string && data.altText.size() <= 300
+        && data.mimeType is string && data.mimeType.size() >= 3 && data.mimeType.size() <= 100
+        && data.sizeBytes is number && data.sizeBytes >= 0 && data.sizeBytes <= 10485760
+        && data.uploadedBy is string && data.uploadedBy.size() >= 1 && data.uploadedBy.size() <= 128
+        && data.createdAt is timestamp;
+    }
+
+    function isValidSiteSettings(data) {
+      return data.keys().hasAll([
+          'siteName', 'siteTagline', 'defaultMetaTitle', 'defaultMetaDescription',
+          'robotsTxt', 'updatedBy', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'siteName', 'siteTagline', 'defaultMetaTitle', 'defaultMetaDescription',
+          'robotsTxt', 'updatedBy', 'updatedAt'
+        ])
+        && data.siteName is string && data.siteName.size() >= 2 && data.siteName.size() <= 120
+        && data.siteTagline is string && data.siteTagline.size() <= 240
+        && data.defaultMetaTitle is string && data.defaultMetaTitle.size() <= 160
+        && data.defaultMetaDescription is string && data.defaultMetaDescription.size() <= 320
+        && data.robotsTxt is string && data.robotsTxt.size() <= 2000
+        && data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 128
+        && data.updatedAt is timestamp;
+    }
+
+    // --- Collection Match Blocks ---
+
+    // 1. Admins Collection (strict PII isolation + locked first-admin bootstrap)
+    match /admins/{uid} {
+      allow get: if isValidId(uid) && isVerifiedUser() && (isOwner(uid) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(uid)
+        && isVerifiedUser()
+        && isOwner(uid)
+        && isValidAdmin(incoming())
+        && incoming().createdAt == request.time
+        && !exists(/databases/$(database)/documents/config/bootstrap)
+        && existsAfter(/databases/$(database)/documents/config/bootstrap);
+      allow update: if isValidId(uid)
+        && isAdmin()
+        && isOwner(uid)
+        && isValidAdmin(incoming())
+        && incoming().uid == existing().uid
+        && incoming().role == existing().role
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name']);
+      allow delete: if false;
+    }
+
+    // 2. Bootstrap Lock Singleton
+    match /config/{configId} {
+      allow get: if configId == 'bootstrap';
+      allow list: if false;
+      allow create: if configId == 'bootstrap'
+        && isVerifiedUser()
+        && isValidBootstrap(incoming())
+        && incoming().createdAt == request.time
+        && !exists(/databases/$(database)/documents/config/bootstrap)
+        && existsAfter(/databases/$(database)/documents/admins/$(request.auth.uid));
+      allow update, delete: if false;
+    }
+
+    // 3. Categories Collection
+    match /categories/{categoryId} {
+      allow get: if isValidId(categoryId);
+      allow list: if true;
+      allow create: if isValidId(categoryId)
+        && isAdmin()
+        && isValidCategory(incoming())
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(categoryId)
+        && isAdmin()
+        && isValidCategory(incoming())
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'slug', 'description', 'updatedAt']);
+      allow delete: if isValidId(categoryId) && isAdmin();
+    }
+
+    // 4. Authors Collection
+    match /authors/{authorId} {
+      allow get: if isValidId(authorId);
+      allow list: if true;
+      allow create: if isValidId(authorId)
+        && isAdmin()
+        && isValidAuthor(incoming())
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(authorId)
+        && isAdmin()
+        && isValidAuthor(incoming())
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'slug', 'designation', 'bio', 'avatarUrl', 'updatedAt']);
+      allow delete: if isValidId(authorId) && isAdmin();
+    }
+
+    // 5. Blogs Collection
+    match /blogs/{blogId} {
+      allow get: if isValidId(blogId) && (existing().status == 'published' || isAdmin());
+      allow list: if resource.data.status == 'published' || isAdmin();
+      allow create: if isValidId(blogId)
+        && isAdmin()
+        && isValidBlog(incoming())
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/categories/$(incoming().categoryId))
+        && exists(/databases/$(database)/documents/authors/$(incoming().authorId));
+      allow update: if isValidId(blogId)
+        && isAdmin()
+        && isValidBlog(incoming())
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/categories/$(incoming().categoryId))
+        && exists(/databases/$(database)/documents/authors/$(incoming().authorId))
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'slug', 'excerpt', 'contentHtml', 'featuredImage', 'imageAlt',
+          'imageTitle', 'categoryId', 'categoryName', 'categorySlug', 'categoryIds',
+          'categoryNames', 'tags', 'authorId', 'authorName', 'status', 'metaTitle',
+          'metaDescription', 'focusKeyword', 'primaryKeyword', 'canonicalUrl',
+          'robots', 'ogTitle', 'ogDescription', 'ogImage', 'faqs', 'showLeadForm',
+          'scheduledAt', 'publishedAt', 'updatedAt'
+        ]);
+      allow delete: if isValidId(blogId) && isAdmin();
+    }
+
+    // 6. Media Library Collection
+    match /media/{mediaId} {
+      allow get: if isValidId(mediaId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(mediaId)
+        && isAdmin()
+        && isValidMedia(incoming())
+        && incoming().uploadedBy == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow update: if isValidId(mediaId)
+        && isAdmin()
+        && isValidMedia(incoming())
+        && incoming().uploadedBy == existing().uploadedBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'altText']);
+      allow delete: if isValidId(mediaId) && isAdmin();
+    }
+
+    // 7. Leads Collection (Locked: all new leads save exclusively to Supabase; admin read/delete only for legacy cleanup)
+    match /leads/{leadId} {
+      allow get: if isValidId(leadId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if false;
+      allow update: if false;
+      allow delete: if isValidId(leadId) && isAdmin();
+    }
+
+    // 8. Site Settings Collection
+    match /settings/{settingId} {
+      allow get: if settingId == 'site';
+      allow list: if isAdmin();
+      allow create, update: if settingId == 'site'
+        && isAdmin()
+        && isValidSiteSettings(incoming())
+        && incoming().updatedBy == request.auth.uid
+        && incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    // 9. Connection Check Document
+    match /test/{docId} {
+      allow get: if docId == 'connection';
+      allow list, write: if false;
+    }
+  }
+}

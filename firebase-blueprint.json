@@ -1,0 +1,498 @@
+{
+  "entities": {
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Authorized CMS administrator account record linked to Firebase Auth UID.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the administrator.",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "name": {
+          "type": "string",
+          "description": "Full display name of the administrator.",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Verified administrator email address.",
+          "minLength": 5,
+          "maxLength": 200
+        },
+        "role": {
+          "type": "string",
+          "enum": ["admin"],
+          "description": "Fixed administrator role."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the admin profile was created."
+        }
+      },
+      "required": ["uid", "name", "email", "role", "createdAt"]
+    },
+    "BootstrapConfig": {
+      "title": "BootstrapConfig",
+      "description": "Singleton lock document preventing public admin registration after initial admin setup.",
+      "type": "object",
+      "properties": {
+        "initialized": {
+          "type": "boolean",
+          "description": "Whether initial first-admin setup has been completed and locked."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when initial admin setup was locked."
+        }
+      },
+      "required": ["initialized", "createdAt"]
+    },
+    "BlogPost": {
+      "title": "BlogPost",
+      "description": "University blog article with rich HTML body, SEO metadata, FAQs, and publishing state.",
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 220
+        },
+        "slug": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 160,
+          "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+        },
+        "excerpt": {
+          "type": "string",
+          "maxLength": 600
+        },
+        "contentHtml": {
+          "type": "string",
+          "maxLength": 120000
+        },
+        "featuredImage": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "imageAlt": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "imageTitle": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "categoryId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "categoryName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "categorySlug": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "categoryIds": {
+          "type": "array",
+          "description": "All selected category IDs for multi-category posts (max 15)."
+        },
+        "categoryNames": {
+          "type": "array",
+          "description": "All selected category names for multi-category posts (max 15)."
+        },
+        "tags": {
+          "type": "array",
+          "description": "Optional article tags (max 20)."
+        },
+        "authorId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "authorName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "status": {
+          "type": "string",
+          "enum": ["draft", "pending_review", "published", "scheduled"]
+        },
+        "metaTitle": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "metaDescription": {
+          "type": "string",
+          "maxLength": 320
+        },
+        "focusKeyword": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "primaryKeyword": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "canonicalUrl": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "robots": {
+          "type": "string",
+          "enum": ["index, follow", "noindex, follow", "noindex, nofollow"]
+        },
+        "ogTitle": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "ogDescription": {
+          "type": "string",
+          "maxLength": 320
+        },
+        "ogImage": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "faqs": {
+          "type": "array",
+          "description": "Structured FAQ items attached to the post (max 20)."
+        },
+        "showLeadForm": {
+          "type": "boolean"
+        },
+        "scheduledAt": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "publishedAt": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "createdBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "title",
+        "slug",
+        "excerpt",
+        "contentHtml",
+        "featuredImage",
+        "imageAlt",
+        "categoryId",
+        "categoryName",
+        "categorySlug",
+        "authorId",
+        "authorName",
+        "status",
+        "metaTitle",
+        "metaDescription",
+        "focusKeyword",
+        "canonicalUrl",
+        "robots",
+        "ogTitle",
+        "ogDescription",
+        "ogImage",
+        "faqs",
+        "showLeadForm",
+        "scheduledAt",
+        "publishedAt",
+        "createdBy",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "BlogCategory": {
+      "title": "BlogCategory",
+      "description": "Blog category entity for grouping university articles and generating category archive pages.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "slug": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120,
+          "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 400
+        },
+        "createdBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["name", "slug", "description", "createdBy", "createdAt", "updatedAt"]
+    },
+    "BlogAuthor": {
+      "title": "BlogAuthor",
+      "description": "Public author profile shown on university articles.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "slug": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120,
+          "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+        },
+        "designation": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "bio": {
+          "type": "string",
+          "maxLength": 600
+        },
+        "avatarUrl": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "createdBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["name", "slug", "designation", "bio", "avatarUrl", "createdBy", "createdAt", "updatedAt"]
+    },
+    "MediaAsset": {
+      "title": "MediaAsset",
+      "description": "Uploaded or registered media library asset metadata.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "url": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000
+        },
+        "altText": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "mimeType": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "sizeBytes": {
+          "type": "number"
+        },
+        "uploadedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["name", "url", "altText", "mimeType", "sizeBytes", "uploadedBy", "createdAt"]
+    },
+    "AdmissionLead": {
+      "title": "AdmissionLead",
+      "description": "Student admission enquiry lead submitted from blog post forms or website modals.",
+      "type": "object",
+      "properties": {
+        "fullName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 5,
+          "maxLength": 200
+        },
+        "phone": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 25
+        },
+        "country": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "state": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "course": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "sourceBlogSlug": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "sourceBlogTitle": {
+          "type": "string",
+          "maxLength": 220
+        },
+        "sourceBlogUrl": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "sourcePage": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "fullName",
+        "email",
+        "phone",
+        "country",
+        "state",
+        "course",
+        "sourceBlogSlug",
+        "sourcePage",
+        "createdAt"
+      ]
+    },
+    "SiteSettings": {
+      "title": "SiteSettings",
+      "description": "Global CMS and SEO configuration.",
+      "type": "object",
+      "properties": {
+        "siteName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "siteTagline": {
+          "type": "string",
+          "maxLength": 240
+        },
+        "defaultMetaTitle": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "defaultMetaDescription": {
+          "type": "string",
+          "maxLength": 320
+        },
+        "robotsTxt": {
+          "type": "string",
+          "maxLength": 2000
+        },
+        "updatedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "siteName",
+        "siteTagline",
+        "defaultMetaTitle",
+        "defaultMetaDescription",
+        "robotsTxt",
+        "updatedBy",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/admins/{uid}": {
+      "schema": { "$ref": "#/entities/AdminUser" },
+      "description": "Authorized CMS administrators."
+    },
+    "/config/{configId}": {
+      "schema": { "$ref": "#/entities/BootstrapConfig" },
+      "description": "Singleton bootstrap lock document at /config/bootstrap."
+    },
+    "/blogs/{blogId}": {
+      "schema": { "$ref": "#/entities/BlogPost" },
+      "description": "All university blog posts across draft, pending_review, scheduled, and published states."
+    },
+    "/categories/{categoryId}": {
+      "schema": { "$ref": "#/entities/BlogCategory" },
+      "description": "Blog post categories."
+    },
+    "/authors/{authorId}": {
+      "schema": { "$ref": "#/entities/BlogAuthor" },
+      "description": "Blog author profiles."
+    },
+    "/media/{mediaId}": {
+      "schema": { "$ref": "#/entities/MediaAsset" },
+      "description": "CMS media library asset metadata."
+    },
+    "/leads/{leadId}": {
+      "schema": { "$ref": "#/entities/AdmissionLead" },
+      "description": "Legacy student enquiry leads (writes disabled; all active website & blog leads persist exclusively in Supabase)."
+    },
+    "/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/SiteSettings" },
+      "description": "CMS global SEO and site settings stored at /settings/site."
+    }
+  }
+}
