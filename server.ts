@@ -578,8 +578,13 @@ async function startServer() {
     const origin = getSafeOrigin(req);
     const { blogs, categories } = await fetchPublishedFromFirestoreRest(firebaseConfig);
 
+    const programSlugs = ['mba', 'mca', 'bba', 'bca', 'ba'];
     const urlEntries = [
       `  <url>\n    <loc>${escapeXml(`${origin}/`)}</loc>\n    <changefreq>weekly</changefreq>\n    <priority>1.0</priority>\n  </url>`,
+      ...programSlugs.map(
+        (slug) =>
+          `  <url>\n    <loc>${escapeXml(`${origin}/programs/${slug}/`)}</loc>\n    <changefreq>weekly</changefreq>\n    <priority>0.9</priority>\n  </url>`
+      ),
       `  <url>\n    <loc>${escapeXml(`${origin}/blogs/`)}</loc>\n    <changefreq>daily</changefreq>\n    <priority>0.9</priority>\n  </url>`,
       ...categories.map(
         (catSlug) =>

@@ -211,12 +211,22 @@ export function LeadModal({
             <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-2">
               {sourceEvent === 'whatsappModal' && (
                 <a
-                  href={`https://wa.me/${PARTNER_DETAILS.whatsappNumber}`}
+                  href={`https://wa.me/${PARTNER_DETAILS.whatsappNumber}?text=${encodeURIComponent(
+                    `Hello, I am enquiring from Online Uttaranchal University for ${COURSES_MAP[courseValue] || 'Program'}. Name: ${name.trim()}, Phone: +${selectedCountry.phonecode}-${phone.trim()}.`
+                  )}`}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="inline-flex items-center justify-center px-6 py-2.5 rounded-md bg-[#25D366] text-white text-sm font-medium hover:opacity-90"
                 >
                   Continue to WhatsApp
+                </a>
+              )}
+              {sourceEvent === 'callModal' && PARTNER_DETAILS.contactNumber && (
+                <a
+                  href={`tel:+91${PARTNER_DETAILS.contactNumber}`}
+                  className="inline-flex items-center justify-center px-6 py-2.5 rounded-md bg-emerald-600 text-white text-sm font-medium hover:opacity-90"
+                >
+                  Call +91 {PARTNER_DETAILS.contactNumber}
                 </a>
               )}
               <button

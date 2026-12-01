@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { BadgeCheck, CalendarClock, IndianRupee } from 'lucide-react';
+import { BadgeCheck, CalendarClock, Eye, IndianRupee } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import { Autoplay, Navigation } from 'swiper/modules';
 import { Swiper, SwiperSlide } from 'swiper/react';
 import { PROGRAMS_DATA, type ProgramItem } from '../data/universityData';
@@ -81,50 +82,67 @@ export function ProgramsSection({ onOpenModal }: ProgramsSectionProps) {
               }}
               className="w-full programSlider"
             >
-              {visiblePrograms.map((prog) => (
-                <SwiperSlide key={prog.id} className="mb-10">
-                  <div className="border border-gray-200 rounded-xl overflow-hidden shadow bg-white">
-                    <div className="relative h-[210px] lg:h-[240px] w-full overflow-hidden bg-gray-100">
-                      <img
-                        src={prog.courseImg}
-                        alt={prog.course}
-                        referrerPolicy="no-referrer"
-                        className="w-full h-full object-cover"
-                      />
-                    </div>
-                    <div className="p-3 md:p-4 xl:p-6 space-y-4">
-                      <h3 className="lg:text-lg font-semibold truncate text-gray-900">
-                        {prog.course}
-                      </h3>
-                      <p className="text-sm text-gray-700 flex items-center gap-1">
-                        <span className="text-black font-medium flex items-center gap-1">
-                          <CalendarClock size={14} /> Duration:
-                        </span>{' '}
-                        <span className="tabular-nums">{prog.duration}</span>
-                      </p>
-                      <p className="text-sm text-gray-700 flex items-center gap-1">
-                        <span className="text-black font-medium flex items-center gap-1">
-                          <IndianRupee size={14} /> Fee:
-                        </span>{' '}
-                        <span className="tabular-nums">{prog.fees}</span>
-                      </p>
-                      <p className="text-sm text-gray-700 flex items-center gap-1">
-                        <span className="text-black font-medium flex items-center gap-1">
-                          <BadgeCheck size={14} /> Approved:
-                        </span>{' '}
-                        <span>{prog.approvedBy}</span>
-                      </p>
-                      <button
-                        type="button"
-                        onClick={() => onOpenModal('applyModal', prog.shortCode)}
-                        className="inline-flex items-center justify-center whitespace-nowrap rounded-md h-10 px-6 btn-primary w-full"
+              {visiblePrograms.map((prog) => {
+                const detailPath = `/programs/${prog.shortCode.trim().toLowerCase()}/`;
+                return (
+                  <SwiperSlide key={prog.id} className="mb-10">
+                    <div className="border border-gray-200 rounded-xl overflow-hidden shadow bg-white">
+                      <Link
+                        to={detailPath}
+                        className="block relative h-[210px] lg:h-[240px] w-full overflow-hidden bg-gray-100 group"
                       >
-                        Apply Now
-                      </button>
+                        <img
+                          src={prog.courseImg}
+                          alt={prog.course}
+                          referrerPolicy="no-referrer"
+                          className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-300"
+                        />
+                      </Link>
+                      <div className="p-3 md:p-4 xl:p-6 space-y-4">
+                        <h3 className="lg:text-lg font-semibold truncate text-gray-900">
+                          <Link to={detailPath} className="hover:text-[#0081cd] transition-colors">
+                            {prog.course}
+                          </Link>
+                        </h3>
+                        <p className="text-sm text-gray-700 flex items-center gap-1">
+                          <span className="text-black font-medium flex items-center gap-1">
+                            <CalendarClock size={14} /> Duration:
+                          </span>{' '}
+                          <span className="tabular-nums">{prog.duration}</span>
+                        </p>
+                        <p className="text-sm text-gray-700 flex items-center gap-1">
+                          <span className="text-black font-medium flex items-center gap-1">
+                            <IndianRupee size={14} /> Fee:
+                          </span>{' '}
+                          <span className="tabular-nums">{prog.fees}</span>
+                        </p>
+                        <p className="text-sm text-gray-700 flex items-center gap-1">
+                          <span className="text-black font-medium flex items-center gap-1">
+                            <BadgeCheck size={14} /> Approved:
+                          </span>{' '}
+                          <span>{prog.approvedBy}</span>
+                        </p>
+                        <div className="grid grid-cols-2 gap-2.5 pt-1">
+                          <Link
+                            to={detailPath}
+                            className="inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-md h-10 px-3 border border-[#0081cd] text-[#0081cd] hover:bg-[#0081cd] hover:text-white text-xs sm:text-sm font-semibold transition-colors"
+                          >
+                            <Eye size={15} aria-hidden="true" />
+                            <span>View Details</span>
+                          </Link>
+                          <button
+                            type="button"
+                            onClick={() => onOpenModal('applyModal', prog.shortCode.trim())}
+                            className="inline-flex items-center justify-center whitespace-nowrap rounded-md h-10 px-3 btn-primary text-xs sm:text-sm font-semibold"
+                          >
+                            Apply Now
+                          </button>
+                        </div>
+                      </div>
                     </div>
-                  </div>
-                </SwiperSlide>
-              ))}
+                  </SwiperSlide>
+                );
+              })}
             </Swiper>
           </div>
         </div>

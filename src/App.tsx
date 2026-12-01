@@ -24,6 +24,7 @@ import { AdminDashboardPage } from './pages/AdminDashboardPage';
 import { AdminLoginPage } from './pages/AdminLoginPage';
 import { BlogDetailPage } from './pages/BlogDetailPage';
 import { BlogListPage } from './pages/BlogListPage';
+import { ProgramDetailPage } from './pages/ProgramDetailPage';
 import { applyDefaultSiteSeo } from './utils/seo';
 
 function HomeLandingPage({
@@ -121,6 +122,14 @@ export default function App() {
         <BrowserRouter>
           <Routes>
             <Route path="/" element={<HomeLandingPage onOpenModal={handleOpenModal} />} />
+            <Route
+              path="/programs/:programSlug"
+              element={<ProgramDetailPage onOpenModal={handleOpenModal} />}
+            />
+            <Route
+              path="/programs/:programSlug/"
+              element={<ProgramDetailPage onOpenModal={handleOpenModal} />}
+            />
             <Route path="/blogs" element={<BlogListPage onOpenModal={handleOpenModal} />} />
             <Route path="/blogs/" element={<BlogListPage onOpenModal={handleOpenModal} />} />
             <Route

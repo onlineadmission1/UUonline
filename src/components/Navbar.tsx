@@ -68,8 +68,7 @@ export function Navbar({ onOpenModal }: NavbarProps) {
   const handleSelectProgram = (code: string) => {
     setDropdownOpen(false);
     setMobileMenuOpen(false);
-    scrollToSectionOrNavigate('programs');
-    onOpenModal('applyModal', code);
+    navigate(`/programs/${code.toLowerCase()}/`);
   };
 
   const handleAboutClick = () => {
