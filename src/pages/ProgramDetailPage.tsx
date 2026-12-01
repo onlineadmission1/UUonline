@@ -173,6 +173,7 @@ export function ProgramDetailPage({ onOpenModal }: ProgramDetailPageProps) {
           course: spec.shortCode,
           city: `${stateValue.trim()}, ${selectedCountry.name}`,
           message: messageParts.join(' | '),
+          website_source: `Online Uttaranchal University (${spec.shortCode})`,
         }),
       });
 

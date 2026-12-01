@@ -101,6 +101,7 @@ export function InlineLeadFormBlock({
           course: COURSES_MAP[courseValue] || courseValue,
           city: 'Not specified',
           message: messageParts.join(' | ') || 'Website Blog Enquiry',
+          website_source: 'Online Uttaranchal University (Blog)',
         }),
       });
 

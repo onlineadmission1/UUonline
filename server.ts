@@ -334,6 +334,10 @@ async function startServer() {
           : 'Not specified';
       const message =
         typeof body.message === 'string' ? stripCtrl(body.message).slice(0, 1000) : '';
+      const websiteSource =
+        typeof body.website_source === 'string' && stripCtrl(body.website_source)
+          ? stripCtrl(body.website_source).slice(0, 150)
+          : 'Online Uttaranchal University';
 
       if (name.length < 2 || !/[a-zA-Z]/.test(name)) {
         res.status(400).json({ error: 'Please enter your full name.' });
@@ -382,6 +386,7 @@ async function startServer() {
           course,
           city,
           message,
+          website_source: websiteSource,
         }),
       });
 
