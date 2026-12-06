@@ -257,6 +257,12 @@ export function BlogListPage({ onOpenModal }: BlogListPageProps) {
                       )}
                       alt={post.imageAlt || post.title}
                       title={post.imageTitle || undefined}
+                      onError={(e) => {
+                        if (e.currentTarget.dataset.fallbackApplied === '1') return;
+                        e.currentTarget.dataset.fallbackApplied = '1';
+                        e.currentTarget.src =
+                          '/assets/images/1762863791689_Uttaranchal_University.webp';
+                      }}
                       className="w-full h-full object-cover hover:scale-105 transition-transform duration-300"
                     />
                   </Link>

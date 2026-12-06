@@ -637,6 +637,92 @@ export async function fetchMediaAssets(): Promise<MediaAsset[]> {
   }
 }
 
+async function optimizeImageForUpload(file: File): Promise<{
+  fileName: string;
+  mimeType: string;
+  base64Data: string;
+}> {
+  const MAX_CLOUD_BYTES = 620 * 1024;
+  const toBase64 = (blob: Blob) =>
+    new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => {
+        const result = String(reader.result || '');
+        const commaIdx = result.indexOf(',');
+        resolve(commaIdx >= 0 ? result.slice(commaIdx + 1) : result);
+      };
+      reader.onerror = () => reject(new Error('Failed to read image file.'));
+      reader.readAsDataURL(blob);
+    });
+
+  if (file.type === 'image/gif') {
+    if (file.size > MAX_CLOUD_BYTES) {
+      throw new Error('GIF files must be 620 KB or smaller. Please use PNG, JPEG, or WebP for larger banners.');
+    }
+    return {
+      fileName: file.name,
+      mimeType: file.type,
+      base64Data: await toBase64(file),
+    };
+  }
+
+  if (file.size <= 420 * 1024) {
+    return {
+      fileName: file.name,
+      mimeType: file.type,
+      base64Data: await toBase64(file),
+    };
+  }
+
+  // Resize & compress large PNG/JPEG/WEBP images client-side for fast loading and reliable persistence
+  const objectUrl = URL.createObjectURL(file);
+  try {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const el = new Image();
+      el.onload = () => resolve(el);
+      el.onerror = () => reject(new Error('Unable to decode image file.'));
+      el.src = objectUrl;
+    });
+
+    const attempts: Array<{ maxDim: number; mime: string; quality: number }> = [
+      { maxDim: 1400, mime: 'image/webp', quality: 0.86 },
+      { maxDim: 1200, mime: 'image/webp', quality: 0.76 },
+      { maxDim: 1000, mime: 'image/jpeg', quality: 0.78 },
+      { maxDim: 800, mime: 'image/jpeg', quality: 0.7 },
+    ];
+
+    for (const attempt of attempts) {
+      const scale = Math.min(1, attempt.maxDim / Math.max(img.naturalWidth || 1, img.naturalHeight || 1));
+      const targetW = Math.max(1, Math.round((img.naturalWidth || 1200) * scale));
+      const targetH = Math.max(1, Math.round((img.naturalHeight || 628) * scale));
+
+      const canvas = document.createElement('canvas');
+      canvas.width = targetW;
+      canvas.height = targetH;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) break;
+      ctx.drawImage(img, 0, 0, targetW, targetH);
+
+      const blob = await new Promise<Blob | null>((resolve) =>
+        canvas.toBlob(resolve, attempt.mime, attempt.quality)
+      );
+      if (blob && blob.size <= MAX_CLOUD_BYTES) {
+        const ext = attempt.mime === 'image/webp' ? 'webp' : 'jpg';
+        const baseName = file.name.replace(/\.[^.]+$/, '') || 'upload';
+        return {
+          fileName: `${baseName}.${ext}`,
+          mimeType: blob.type || attempt.mime,
+          base64Data: await toBase64(blob),
+        };
+      }
+    }
+
+    throw new Error('Image could not be compressed under 620 KB. Please upload a smaller image.');
+  } finally {
+    URL.revokeObjectURL(objectUrl);
+  }
+}
+
 export async function uploadMediaFile(
   file: File,
   altText: string,
@@ -655,17 +741,7 @@ export async function uploadMediaFile(
     throw new Error('Administrator sign-in required to upload media.');
   }
   const token = await currentUser.getIdToken();
-
-  const base64Data = await new Promise<string>((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => {
-      const result = String(reader.result || '');
-      const commaIdx = result.indexOf(',');
-      resolve(commaIdx >= 0 ? result.slice(commaIdx + 1) : result);
-    };
-    reader.onerror = () => reject(new Error('Failed to read image file.'));
-    reader.readAsDataURL(file);
-  });
+  const prepared = await optimizeImageForUpload(file);
 
   const resp = await fetch('/api/media/upload', {
     method: 'POST',
@@ -674,9 +750,9 @@ export async function uploadMediaFile(
       Authorization: `Bearer ${token}`,
     },
     body: JSON.stringify({
-      fileName: file.name,
-      mimeType: file.type,
-      base64Data,
+      fileName: prepared.fileName,
+      mimeType: prepared.mimeType,
+      base64Data: prepared.base64Data,
     }),
   });
 

@@ -17,6 +17,8 @@
    - `admins/{uid}` contains admin email addresses; `get` is restricted to the owning admin or verified admin, and `list` is restricted to verified admins.
 6. **Temporal & Field Immutability**:
    - `createdAt` must equal `request.time` on creation and never change on updates; `updatedAt` must equal `request.time` on updates; `createdBy` / `uploadedBy` must match `request.auth.uid` on creation and remain immutable.
+7. **Persistent Uploaded Media Blobs (`public_media/{fileId}`)**:
+   - Only verified admins can `create`, `list`, or `delete` `/public_media/{fileId}` documents, with strict mime allowlist, size limits (`<= 950000` base64 chars), `uploadedBy == request.auth.uid`, and `createdAt == request.time`. Public `get` is allowed strictly by exact UUID `isValidId(fileId)` so `/uploads/{fileId}.{ext}` survives container restarts without exposing collection enumeration.
 
 ## 2. The "Dirty Dozen" Adversarial Payloads
 

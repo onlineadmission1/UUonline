@@ -23,6 +23,26 @@ interface BlogDetailPageProps {
   onOpenModal: (source: ModalSource, preselectedCourse?: string) => void;
 }
 
+const FALLBACK_FEATURED_IMAGE = '/assets/images/1762863791689_Uttaranchal_University.webp';
+const FALLBACK_AUTHOR_AVATAR = '/assets/images/1762863769855_Uttaranchal_University_logo.webp';
+
+function handleImageFallback(
+  imgEl: HTMLImageElement,
+  fallbackSrc: string = FALLBACK_FEATURED_IMAGE,
+  syncSocialMeta: boolean = false
+) {
+  if (imgEl.dataset.fallbackApplied === '1') return;
+  imgEl.dataset.fallbackApplied = '1';
+  imgEl.src = fallbackSrc;
+  if (syncSocialMeta && typeof document !== 'undefined') {
+    const absFallback = `${window.location.origin}${fallbackSrc}`;
+    ['meta[property="og:image"]', 'meta[name="twitter:image"]'].forEach((selector) => {
+      const metaEl = document.querySelector(selector);
+      if (metaEl) metaEl.setAttribute('content', absFallback);
+    });
+  }
+}
+
 export function BlogDetailPage({ onOpenModal }: BlogDetailPageProps) {
   const { slug } = useParams<{ slug: string }>();
   const [post, setPost] = useState<BlogPostDoc | null>(null);
@@ -78,8 +98,8 @@ export function BlogDetailPage({ onOpenModal }: BlogDetailPageProps) {
   }, [slug]);
 
   const { sanitizedHtml, toc } = useMemo(
-    () => processContentWithToc(post?.contentHtml || ''),
-    [post?.contentHtml]
+    () => processContentWithToc(post?.contentHtml || '', post?.title),
+    [post?.contentHtml, post?.title]
   );
 
   const readingMinutes = useMemo(() => {
@@ -117,7 +137,7 @@ export function BlogDetailPage({ onOpenModal }: BlogDetailPageProps) {
         ) : (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
             {/* Main Article Column */}
-            <article className="lg:col-span-8 bg-white rounded-xl border border-gray-200 p-5 sm:p-8 shadow-xs">
+            <article className="lg:col-span-8 min-w-0 bg-white rounded-xl border border-gray-200 p-5 sm:p-8 shadow-xs">
               {/* Breadcrumbs */}
               <nav aria-label="Breadcrumb" className="text-xs sm:text-sm text-gray-500 mb-4 flex flex-wrap items-center gap-1.5">
                 <Link to="/" className="hover:text-[#064290] hover:underline">
@@ -184,13 +204,12 @@ export function BlogDetailPage({ onOpenModal }: BlogDetailPageProps) {
               {/* Featured Image */}
               <figure className="mb-7 rounded-xl overflow-hidden border border-gray-200 bg-gray-100">
                 <img
-                  src={sanitizeUrl(
-                    post.featuredImage,
-                    '/assets/images/1762863791689_Uttaranchal_University.webp'
-                  )}
+                  key={post.featuredImage || post.id}
+                  src={sanitizeUrl(post.featuredImage, FALLBACK_FEATURED_IMAGE)}
                   alt={post.imageAlt || post.title}
                   title={post.imageTitle || undefined}
-                  className="w-full max-h-[420px] object-cover"
+                  onError={(e) => handleImageFallback(e.currentTarget, FALLBACK_FEATURED_IMAGE, true)}
+                  className="w-full max-h-[420px] min-h-[200px] object-cover"
                 />
               </figure>
 
@@ -207,7 +226,10 @@ export function BlogDetailPage({ onOpenModal }: BlogDetailPageProps) {
                         key={item.id}
                         className={item.level === 3 ? 'pl-4' : item.level === 4 ? 'pl-7' : ''}
                       >
-                        <a href={`#${item.id}`} className="text-gray-700 hover:text-[#064290] hover:underline">
+                        <a
+                          href={`#${item.id}`}
+                          className="text-gray-700 hover:text-[#064290] hover:underline block break-words leading-snug"
+                        >
                           {item.text}
                         </a>
                       </li>
@@ -226,15 +248,16 @@ export function BlogDetailPage({ onOpenModal }: BlogDetailPageProps) {
                     : `/blogs/${post.slug}/`;
                 const proseClass =
                   'blog-article-content text-gray-800 leading-relaxed space-y-4 ' +
-                  '[&_h2]:text-xl [&_h2]:sm:text-2xl [&_h2]:font-bold [&_h2]:text-[#064290] [&_h2]:mt-8 [&_h2]:mb-3 [&_h2]:scroll-mt-24 ' +
-                  '[&_h3]:text-lg [&_h3]:sm:text-xl [&_h3]:font-semibold [&_h3]:text-gray-900 [&_h3]:mt-6 [&_h3]:mb-2 [&_h3]:scroll-mt-24 ' +
-                  '[&_h4]:text-base [&_h4]:font-semibold [&_h4]:text-gray-900 [&_h4]:mt-4 [&_h4]:mb-2 [&_h4]:scroll-mt-24 ' +
+                  '[&_h2]:text-xl [&_h2]:sm:text-2xl [&_h2]:font-bold [&_h2]:text-[#064290] [&_h2]:mt-8 [&_h2]:first:mt-0 [&_h2]:mb-3 [&_h2]:scroll-mt-32 ' +
+                  '[&_h3]:text-lg [&_h3]:sm:text-xl [&_h3]:font-semibold [&_h3]:text-gray-900 [&_h3]:mt-7 [&_h3]:first:mt-0 [&_h3]:mb-2 [&_h3]:scroll-mt-32 ' +
+                  '[&_h4]:text-base [&_h4]:font-semibold [&_h4]:text-gray-900 [&_h4]:mt-5 [&_h4]:mb-2 [&_h4]:scroll-mt-32 ' +
+                  '[&>strong]:block [&>strong]:font-semibold [&>strong]:text-gray-900 [&>strong]:text-base [&>strong]:sm:text-lg [&>strong]:mt-5 [&>strong]:mb-1.5 ' +
                   '[&_p]:text-[15px] [&_p]:sm:text-base [&_p]:leading-7 ' +
                   '[&_ul]:list-disc [&_ul]:pl-6 [&_ul]:space-y-1.5 ' +
                   '[&_ol]:list-decimal [&_ol]:pl-6 [&_ol]:space-y-1.5 ' +
-                  '[&_a]:text-[#0081cd] [&_a]:font-medium [&_a]:underline ' +
+                  '[&_a]:text-[#0081cd] [&_a]:font-medium [&_a]:underline [&_a]:break-words ' +
                   '[&_blockquote]:border-l-4 [&_blockquote]:border-[#064290] [&_blockquote]:bg-gray-50 [&_blockquote]:px-4 [&_blockquote]:py-3 [&_blockquote]:italic [&_blockquote]:text-gray-700 [&_blockquote]:rounded-r-md ' +
-                  '[&_table]:w-full [&_table]:border-collapse [&_table]:my-5 [&_th]:bg-[#064290] [&_th]:text-white [&_th]:text-left [&_th]:p-2.5 [&_th]:border [&_th]:border-gray-300 [&_td]:p-2.5 [&_td]:border [&_td]:border-gray-300 [&_td]:text-sm ' +
+                  '[&_table]:w-full [&_table]:border-collapse [&_table]:my-0 [&_th]:bg-[#064290] [&_th]:text-white [&_th]:text-left [&_th]:p-2.5 [&_th]:border [&_th]:border-gray-300 [&_td]:p-2.5 [&_td]:border [&_td]:border-gray-300 [&_td]:text-sm ' +
                   '[&_img]:rounded-lg [&_img]:my-5 [&_img]:max-w-full [&_img]:border [&_img]:border-gray-200';
 
                 return (
@@ -244,6 +267,12 @@ export function BlogDetailPage({ onOpenModal }: BlogDetailPageProps) {
                         {seg.type === 'html' ? (
                           <div
                             className={proseClass}
+                            onErrorCapture={(e) => {
+                              const target = e.target;
+                              if (target instanceof HTMLImageElement) {
+                                handleImageFallback(target, FALLBACK_FEATURED_IMAGE);
+                              }
+                            }}
                             dangerouslySetInnerHTML={{ __html: seg.html }}
                           />
                         ) : (
@@ -327,11 +356,9 @@ export function BlogDetailPage({ onOpenModal }: BlogDetailPageProps) {
               {/* Author Card */}
               <div className="mt-10 pt-6 border-t border-gray-200 flex items-start gap-4">
                 <img
-                  src={sanitizeUrl(
-                    author?.avatarUrl || '',
-                    '/assets/images/1762863769855_Uttaranchal_University_logo.webp'
-                  )}
+                  src={sanitizeUrl(author?.avatarUrl || '', FALLBACK_AUTHOR_AVATAR)}
                   alt={post.authorName}
+                  onError={(e) => handleImageFallback(e.currentTarget, FALLBACK_AUTHOR_AVATAR)}
                   className="w-14 h-14 rounded-full object-cover border border-gray-200 shrink-0 bg-white"
                 />
                 <div>
@@ -348,7 +375,7 @@ export function BlogDetailPage({ onOpenModal }: BlogDetailPageProps) {
             </article>
 
             {/* Desktop Sidebar: Table of Contents + Apply CTA + Related Blogs */}
-            <aside className="lg:col-span-4 space-y-6 lg:sticky lg:top-24">
+            <aside className="lg:col-span-4 min-w-0 space-y-6 lg:sticky lg:top-32">
               {toc.length > 0 && (
                 <div className="hidden lg:block bg-white rounded-xl border border-gray-200 p-5 shadow-xs">
                   <h2 className="text-sm font-bold text-[#064290] uppercase tracking-wide flex items-center gap-2 mb-3">
@@ -363,7 +390,7 @@ export function BlogDetailPage({ onOpenModal }: BlogDetailPageProps) {
                       >
                         <a
                           href={`#${item.id}`}
-                          className="text-gray-700 hover:text-[#064290] hover:underline block leading-snug"
+                          className="text-gray-700 hover:text-[#064290] hover:underline block break-words leading-snug"
                         >
                           {item.text}
                         </a>
@@ -401,11 +428,9 @@ export function BlogDetailPage({ onOpenModal }: BlogDetailPageProps) {
                         className="flex items-start gap-3 group"
                       >
                         <img
-                          src={sanitizeUrl(
-                            rel.featuredImage,
-                            '/assets/images/1762863791689_Uttaranchal_University.webp'
-                          )}
+                          src={sanitizeUrl(rel.featuredImage, FALLBACK_FEATURED_IMAGE)}
                           alt={rel.imageAlt || rel.title}
+                          onError={(e) => handleImageFallback(e.currentTarget, FALLBACK_FEATURED_IMAGE)}
                           className="w-20 h-14 rounded-md object-cover shrink-0 border border-gray-200"
                         />
                         <div className="min-w-0">

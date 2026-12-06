@@ -141,11 +141,11 @@
         },
         "focusKeyword": {
           "type": "string",
-          "maxLength": 160
+          "maxLength": 250
         },
         "primaryKeyword": {
           "type": "string",
-          "maxLength": 160
+          "maxLength": 250
         },
         "canonicalUrl": {
           "type": "string",
@@ -459,6 +459,36 @@
         "updatedBy",
         "updatedAt"
       ]
+    },
+    "PublicMediaBlob": {
+      "title": "PublicMediaBlob",
+      "description": "UUID-keyed persistent uploaded image payload stored in Firestore so uploaded CMS images survive container restarts.",
+      "type": "object",
+      "properties": {
+        "mimeType": {
+          "type": "string",
+          "enum": ["image/png", "image/jpeg", "image/webp", "image/gif"],
+          "maxLength": 40
+        },
+        "dataBase64": {
+          "type": "string",
+          "minLength": 16,
+          "maxLength": 950000
+        },
+        "sizeBytes": {
+          "type": "number"
+        },
+        "uploadedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["mimeType", "dataBase64", "sizeBytes", "uploadedBy", "createdAt"]
     }
   },
   "firestore": {
@@ -493,6 +523,10 @@
     "/settings/{settingId}": {
       "schema": { "$ref": "#/entities/SiteSettings" },
       "description": "CMS global SEO and site settings stored at /settings/site."
+    },
+    "/public_media/{fileId}": {
+      "schema": { "$ref": "#/entities/PublicMediaBlob" },
+      "description": "Persistent uploaded CMS image binaries served at /uploads/{fileId}.{ext}."
     }
   }
 }

@@ -8,6 +8,18 @@ const PORT = Number(process.env.PORT) || 3000;
 const ROOT_DIR = process.cwd();
 const CONFIG_PATH = path.resolve(ROOT_DIR, 'firebase-applet-config.json');
 const UPLOAD_DIR = path.resolve(ROOT_DIR, 'public', 'uploads');
+const UPSTREAM_TIMEOUT_MS = 12000;
+
+async function fetchWithTimeout(
+  url: string,
+  init: RequestInit = {},
+  timeoutMs: number = UPSTREAM_TIMEOUT_MS
+): Promise<Response> {
+  return fetch(url, {
+    ...init,
+    signal: init.signal ?? AbortSignal.timeout(timeoutMs),
+  });
+}
 
 const RAW_SUPABASE_API_URL = (
   process.env.SUPABASE_API_URL || 'https://alczjjbvtiepelkttarr.supabase.co/rest/v1/'
@@ -141,7 +153,7 @@ async function verifyAdminBearerToken(
   const idToken = authHeader.slice(7).trim();
   if (!idToken) return null;
 
-  const lookupRes = await fetch(
+  const lookupRes = await fetchWithTimeout(
     `https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${encodeURIComponent(config.apiKey)}`,
     {
       method: 'POST',
@@ -159,12 +171,106 @@ async function verifyAdminBearerToken(
 
   const dbId = configIdOrDefault(config.firestoreDatabaseId);
   const adminDocUrl = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(config.projectId)}/databases/${encodeURIComponent(dbId)}/documents/admins/${encodeURIComponent(user.localId)}`;
-  const adminRes = await fetch(adminDocUrl, {
+  const adminRes = await fetchWithTimeout(adminDocUrl, {
     headers: { Authorization: `Bearer ${idToken}` },
   });
   if (!adminRes.ok) return null;
 
   return user.localId;
+}
+
+const UUID_MEDIA_FILE_REGEX =
+  /^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\.(png|jpg|webp|gif)$/i;
+
+async function persistMediaBlobToFirestore(
+  config: FirebaseConfig,
+  idToken: string,
+  fileId: string,
+  adminUid: string,
+  mimeType: string,
+  base64Data: string,
+  sizeBytes: number
+): Promise<boolean> {
+  const dbId = configIdOrDefault(config.firestoreDatabaseId);
+  const docName = `projects/${config.projectId}/databases/${dbId}/documents/public_media/${fileId}`;
+  const commitUrl = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(config.projectId)}/databases/${encodeURIComponent(dbId)}/documents:commit`;
+
+  const resp = await fetchWithTimeout(commitUrl, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${idToken}`,
+    },
+    body: JSON.stringify({
+      writes: [
+        {
+          currentDocument: { exists: false },
+          update: {
+            name: docName,
+            fields: {
+              mimeType: { stringValue: mimeType },
+              dataBase64: { stringValue: base64Data },
+              sizeBytes: { integerValue: String(sizeBytes) },
+              uploadedBy: { stringValue: adminUid },
+            },
+          },
+          updateTransforms: [
+            {
+              fieldPath: 'createdAt',
+              setToServerValue: 'REQUEST_TIME',
+            },
+          ],
+        },
+      ],
+    }),
+  });
+
+  if (!resp.ok) {
+    const errText = await resp.text().catch(() => '');
+    console.error('Firestore public_media commit error:', resp.status, errText);
+    return false;
+  }
+  return true;
+}
+
+async function fetchMediaBlobFromFirestore(
+  config: FirebaseConfig,
+  fileId: string
+): Promise<{ buffer: Buffer; mimeType: string } | null> {
+  const dbId = configIdOrDefault(config.firestoreDatabaseId);
+  const docUrl = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(config.projectId)}/databases/${encodeURIComponent(dbId)}/documents/public_media/${encodeURIComponent(fileId)}`;
+  const resp = await fetchWithTimeout(docUrl).catch(() => null);
+  if (!resp || !resp.ok) return null;
+
+  const doc = (await resp.json().catch(() => null)) as {
+    fields?: {
+      mimeType?: { stringValue?: string };
+      dataBase64?: { stringValue?: string };
+    };
+  } | null;
+
+  const mimeType = doc?.fields?.mimeType?.stringValue || '';
+  const dataBase64 = doc?.fields?.dataBase64?.stringValue || '';
+  if (!MIME_TO_EXT[mimeType] || !dataBase64) return null;
+
+  const buffer = Buffer.from(dataBase64, 'base64');
+  if (buffer.length === 0 || !isValidImageSignature(buffer, mimeType)) {
+    return null;
+  }
+  return { buffer, mimeType };
+}
+
+async function deleteMediaBlobFromFirestore(
+  config: FirebaseConfig,
+  idToken: string,
+  fileId: string
+): Promise<void> {
+  const dbId = configIdOrDefault(config.firestoreDatabaseId);
+  const docUrl = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(config.projectId)}/databases/${encodeURIComponent(dbId)}/documents/public_media/${encodeURIComponent(fileId)}`;
+  await fetchWithTimeout(docUrl, {
+    method: 'DELETE',
+    headers: { Authorization: `Bearer ${idToken}` },
+  }).catch(() => null);
 }
 
 function escapeXml(value: string): string {
@@ -195,7 +301,7 @@ async function fetchPublishedFromFirestoreRest(config: FirebaseConfig) {
   const baseUrl = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(config.projectId)}/databases/${encodeURIComponent(dbId)}/documents:runQuery`;
 
   const [blogsRes, catsRes] = await Promise.all([
-    fetch(baseUrl, {
+    fetchWithTimeout(baseUrl, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -212,7 +318,7 @@ async function fetchPublishedFromFirestoreRest(config: FirebaseConfig) {
         },
       }),
     }).catch(() => null),
-    fetch(baseUrl, {
+    fetchWithTimeout(baseUrl, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -300,11 +406,43 @@ async function startServer() {
   app.use(
     '/uploads',
     express.static(UPLOAD_DIR, {
+      maxAge: '365d',
+      immutable: true,
       setHeaders: (res) => {
         res.setHeader('X-Content-Type-Options', 'nosniff');
       },
     })
   );
+  app.get('/uploads/:fileName', async (req, res) => {
+    const fileName = path.basename(String(req.params.fileName || '').trim());
+    const match = fileName.match(UUID_MEDIA_FILE_REGEX);
+    if (!match) {
+      res.status(404).send('Not Found');
+      return;
+    }
+
+    const fileId = match[1].toLowerCase();
+    const cached = await fetchMediaBlobFromFirestore(firebaseConfig, fileId);
+    if (!cached) {
+      res.status(404).send('Not Found');
+      return;
+    }
+
+    const expectedExt = MIME_TO_EXT[cached.mimeType];
+    const targetPath = path.resolve(UPLOAD_DIR, `${fileId}.${expectedExt}`);
+    if (targetPath.startsWith(UPLOAD_DIR + path.sep)) {
+      try {
+        fs.writeFileSync(targetPath, cached.buffer);
+      } catch {
+        // Ignore ephemeral disk write errors and still serve binary
+      }
+    }
+
+    res.setHeader('Content-Type', cached.mimeType);
+    res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.send(cached.buffer);
+  });
   app.get('/uploads/*', (_req, res) => {
     res.status(404).send('Not Found');
   });
@@ -372,7 +510,7 @@ async function startServer() {
       }
 
       const endpoint = getSupabaseTableEndpoint();
-      const supaResp = await fetch(endpoint, {
+      const supaResp = await fetchWithTimeout(endpoint, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -422,7 +560,7 @@ async function startServer() {
       }
 
       const endpoint = `${getSupabaseTableEndpoint()}?select=*&order=created_at.desc&limit=500`;
-      const supaResp = await fetch(endpoint, {
+      const supaResp = await fetchWithTimeout(endpoint, {
         headers: {
           apikey: SUPABASE_SERVICE_ROLE_KEY,
           Authorization: `Bearer ${SUPABASE_SERVICE_ROLE_KEY}`,
@@ -463,7 +601,7 @@ async function startServer() {
       }
 
       const endpoint = `${getSupabaseTableEndpoint()}?id=eq.${encodeURIComponent(rawId)}`;
-      const supaResp = await fetch(endpoint, {
+      const supaResp = await fetchWithTimeout(endpoint, {
         method: 'DELETE',
         headers: {
           apikey: SUPABASE_SERVICE_ROLE_KEY,
@@ -506,8 +644,10 @@ async function startServer() {
       }
 
       const buffer = Buffer.from(base64Data, 'base64');
-      if (buffer.length === 0 || buffer.length > 5 * 1024 * 1024) {
-        res.status(400).json({ error: 'Image file must be between 1 byte and 5 MB.' });
+      if (buffer.length === 0 || buffer.length > 680 * 1024) {
+        res.status(400).json({
+          error: 'Compressed image file must be between 1 byte and 680 KB for cloud persistence.',
+        });
         return;
       }
 
@@ -516,15 +656,41 @@ async function startServer() {
         return;
       }
 
+      const idToken = String(req.headers.authorization || '').slice(7).trim();
+      const normalizedBase64 = buffer.toString('base64');
+      if (normalizedBase64.length > 950000) {
+        res.status(400).json({ error: 'Encoded image exceeds 950 KB limit.' });
+        return;
+      }
+
       const ext = MIME_TO_EXT[mimeType];
-      const safeFileName = `${crypto.randomUUID()}.${ext}`;
+      const fileUuid = crypto.randomUUID();
+      const safeFileName = `${fileUuid}.${ext}`;
       const targetPath = path.resolve(UPLOAD_DIR, safeFileName);
       if (!targetPath.startsWith(UPLOAD_DIR + path.sep)) {
         res.status(400).json({ error: 'Invalid upload path.' });
         return;
       }
 
-      fs.writeFileSync(targetPath, buffer);
+      const persisted = await persistMediaBlobToFirestore(
+        firebaseConfig,
+        idToken,
+        fileUuid,
+        adminUid,
+        mimeType,
+        normalizedBase64,
+        buffer.length
+      );
+      if (!persisted) {
+        res.status(502).json({ error: 'Failed to persist uploaded image in cloud storage.' });
+        return;
+      }
+
+      try {
+        fs.writeFileSync(targetPath, buffer);
+      } catch {
+        // Cloud persistence already succeeded in Firestore public_media
+      }
       res.json({
         url: `/uploads/${safeFileName}`,
         mimeType,
@@ -552,7 +718,8 @@ async function startServer() {
       }
 
       const fileName = path.basename(url);
-      if (!/^[0-9a-f-]{36}\.(png|jpg|webp|gif)$/i.test(fileName)) {
+      const match = fileName.match(UUID_MEDIA_FILE_REGEX);
+      if (!match) {
         res.status(400).json({ error: 'Invalid media filename.' });
         return;
       }
@@ -566,6 +733,10 @@ async function startServer() {
       if (fs.existsSync(targetPath)) {
         fs.unlinkSync(targetPath);
       }
+
+      const idToken = String(req.headers.authorization || '').slice(7).trim();
+      await deleteMediaBlobFromFirestore(firebaseConfig, idToken, match[1].toLowerCase());
+
       res.json({ deleted: true });
     } catch (error) {
       console.error('Delete upload error:', error);
@@ -615,7 +786,7 @@ async function startServer() {
     try {
       const dbId = configIdOrDefault(firebaseConfig.firestoreDatabaseId);
       const settingsUrl = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(firebaseConfig.projectId)}/databases/${encodeURIComponent(dbId)}/documents/settings/site`;
-      const resp = await fetch(settingsUrl);
+      const resp = await fetchWithTimeout(settingsUrl);
       if (resp.ok) {
         const data = (await resp.json()) as {
           fields?: { robotsTxt?: { stringValue?: string } };

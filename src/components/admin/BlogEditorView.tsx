@@ -34,13 +34,14 @@ import {
   uploadMediaFile,
   type SaveBlogInput,
 } from '../../services/cmsService';
-import type {
-  BlogAuthor,
-  BlogCategory,
-  BlogFaq,
-  BlogPostDoc,
-  BlogStatus,
-  RobotsDirective,
+import {
+  FIELD_LIMITS,
+  type BlogAuthor,
+  type BlogCategory,
+  type BlogFaq,
+  type BlogPostDoc,
+  type BlogStatus,
+  type RobotsDirective,
 } from '../../types/cms';
 import {
   hasLeadFormMarker,
@@ -105,6 +106,7 @@ export function BlogEditorView({
 
   // Featured image state
   const [featuredImage, setFeaturedImage] = useState(initialPost?.featuredImage || '');
+  const [featuredImageMissing, setFeaturedImageMissing] = useState(false);
   const [imageAlt, setImageAlt] = useState(initialPost?.imageAlt || '');
   const [imageTitle, setImageTitle] = useState(initialPost?.imageTitle || '');
   const [draggingImage, setDraggingImage] = useState(false);
@@ -155,7 +157,10 @@ export function BlogEditorView({
   const [errorMsg, setErrorMsg] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
 
-  const { sanitizedHtml, toc } = useMemo(() => processContentWithToc(contentHtml), [contentHtml]);
+  const { sanitizedHtml, toc } = useMemo(
+    () => processContentWithToc(contentHtml, title),
+    [contentHtml, title]
+  );
 
   const seoReport = useMemo(
     () =>
@@ -228,6 +233,7 @@ export function BlogEditorView({
         uid
       );
       setFeaturedImage(uploaded.url);
+      setFeaturedImageMissing(false);
       if (!imageAlt.trim()) {
         setImageAlt(uploaded.altText);
       }
@@ -699,15 +705,32 @@ export function BlogEditorView({
               >
                 <div className="aspect-[1200/628] max-h-72 w-full rounded-lg overflow-hidden bg-slate-100 border border-slate-200">
                   <img
+                    key={featuredImage}
                     src={sanitizeUrl(
                       featuredImage,
                       '/assets/images/1762863791689_Uttaranchal_University.webp'
                     )}
                     alt={imageAlt || title || 'Featured preview'}
                     title={imageTitle || undefined}
+                    onError={(e) => {
+                      if (e.currentTarget.dataset.fallbackApplied === '1') return;
+                      e.currentTarget.dataset.fallbackApplied = '1';
+                      e.currentTarget.src =
+                        '/assets/images/1762863791689_Uttaranchal_University.webp';
+                      setFeaturedImageMissing(true);
+                    }}
                     className="w-full h-full object-cover"
                   />
                 </div>
+                {featuredImageMissing && (
+                  <div className="rounded-lg bg-amber-50 border border-amber-200 px-3 py-2 text-xs text-amber-800 flex items-start gap-2">
+                    <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-amber-600" />
+                    <span>
+                      The saved image file was not found in storage (preview shows default fallback).
+                      Please click <strong>Upload Replacement</strong> or <strong>Select from Library</strong>, then click <strong>Publish</strong>.
+                    </span>
+                  </div>
+                )}
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex flex-wrap items-center gap-2">
                     <button
@@ -728,7 +751,10 @@ export function BlogEditorView({
                   </div>
                   <button
                     type="button"
-                    onClick={() => setFeaturedImage('')}
+                    onClick={() => {
+                      setFeaturedImage('');
+                      setFeaturedImageMissing(false);
+                    }}
                     className="h-8 px-3 rounded-lg text-xs font-semibold text-[#c9001a] hover:bg-red-50 cursor-pointer"
                   >
                     Remove Image
@@ -945,26 +971,38 @@ export function BlogEditorView({
             </div>
 
             <div>
-              <label htmlFor="seo-focus" className="block text-xs font-bold text-slate-800 mb-1.5">
-                Focus Keyword <span className="text-[#c9001a]">*</span>
-              </label>
+              <div className="flex items-center justify-between text-xs mb-1.5">
+                <label htmlFor="seo-focus" className="font-bold text-slate-800">
+                  Focus Keyword <span className="text-[#c9001a]">*</span>
+                </label>
+                <span className="text-slate-400 font-medium">
+                  {focusKeyword.length}/{FIELD_LIMITS.KEYWORD_MAX}
+                </span>
+              </div>
               <input
                 id="seo-focus"
                 type="text"
+                maxLength={FIELD_LIMITS.KEYWORD_MAX}
                 value={focusKeyword}
                 onChange={(e) => setFocusKeyword(e.target.value)}
-                placeholder="e.g. online MBA course 2026"
+                placeholder="e.g. online MBA course 2027"
                 className="w-full h-10 rounded-lg border border-slate-200 px-3 text-xs sm:text-sm focus:outline-none focus:border-[#064290]"
               />
             </div>
 
             <div>
-              <label htmlFor="seo-primary" className="block text-xs font-bold text-slate-800 mb-1.5">
-                Primary Keyword <span className="text-slate-400 font-normal">(SEO Analytics)</span>
-              </label>
+              <div className="flex items-center justify-between text-xs mb-1.5">
+                <label htmlFor="seo-primary" className="font-bold text-slate-800">
+                  Primary Keyword <span className="text-slate-400 font-normal">(SEO Analytics)</span>
+                </label>
+                <span className="text-slate-400 font-medium">
+                  {primaryKeyword.length}/{FIELD_LIMITS.KEYWORD_MAX}
+                </span>
+              </div>
               <input
                 id="seo-primary"
                 type="text"
+                maxLength={FIELD_LIMITS.KEYWORD_MAX}
                 value={primaryKeyword}
                 onChange={(e) => setPrimaryKeyword(e.target.value)}
                 placeholder="Primary target keyword"
@@ -1354,6 +1392,12 @@ export function BlogEditorView({
                     '/assets/images/1762863769855_Uttaranchal_University_logo.webp'
                   )}
                   alt={selectedAuthorObj.name}
+                  onError={(e) => {
+                    if (e.currentTarget.dataset.fallbackApplied === '1') return;
+                    e.currentTarget.dataset.fallbackApplied = '1';
+                    e.currentTarget.src =
+                      '/assets/images/1762863769855_Uttaranchal_University_logo.webp';
+                  }}
                   className="w-8 h-8 rounded-full object-cover border border-slate-200 shrink-0 bg-white"
                 />
                 <div className="min-w-0">
@@ -1487,6 +1531,7 @@ export function BlogEditorView({
         onSelect={(url, alt) => {
           if (mediaTarget === 'featured') {
             setFeaturedImage(url);
+            setFeaturedImageMissing(false);
             if (!imageAlt) setImageAlt(alt);
           } else if (mediaTarget === 'og') {
             setOgImage(url);
@@ -1520,12 +1565,19 @@ export function BlogEditorView({
             {excerpt && <p className="text-sm text-slate-600 mb-5">{excerpt}</p>}
             {featuredImage && (
               <img
+                key={featuredImage}
                 src={sanitizeUrl(
                   featuredImage,
                   '/assets/images/1762863791689_Uttaranchal_University.webp'
                 )}
                 alt={imageAlt || title}
                 title={imageTitle || undefined}
+                onError={(e) => {
+                  if (e.currentTarget.dataset.fallbackApplied === '1') return;
+                  e.currentTarget.dataset.fallbackApplied = '1';
+                  e.currentTarget.src =
+                    '/assets/images/1762863791689_Uttaranchal_University.webp';
+                }}
                 className="w-full max-h-80 object-cover rounded-xl border border-slate-200 mb-6"
               />
             )}
@@ -1535,7 +1587,15 @@ export function BlogEditorView({
                 <div key={idx}>
                   {seg.type === 'html' ? (
                     <div
-                      className="space-y-4 text-sm text-slate-800 [&_h2]:text-xl [&_h2]:font-bold [&_h2]:text-[#064290] [&_h3]:text-lg [&_h3]:font-semibold [&_ul]:list-disc [&_ul]:pl-6 [&_ol]:list-decimal [&_ol]:pl-6 [&_table]:w-full [&_table]:border-collapse [&_th]:bg-[#064290] [&_th]:text-white [&_th]:p-2 [&_td]:p-2 [&_td]:border"
+                      className="space-y-4 text-sm text-slate-800 [&_h2]:text-xl [&_h2]:font-bold [&_h2]:text-[#064290] [&_h3]:text-lg [&_h3]:font-semibold [&>strong]:block [&>strong]:font-semibold [&>strong]:text-slate-900 [&_ul]:list-disc [&_ul]:pl-6 [&_ol]:list-decimal [&_ol]:pl-6 [&_table]:w-full [&_table]:border-collapse [&_th]:bg-[#064290] [&_th]:text-white [&_th]:p-2 [&_td]:p-2 [&_td]:border [&_img]:rounded-lg [&_img]:max-w-full"
+                      onErrorCapture={(e) => {
+                        const target = e.target;
+                        if (target instanceof HTMLImageElement && target.dataset.fallbackApplied !== '1') {
+                          target.dataset.fallbackApplied = '1';
+                          target.src =
+                            '/assets/images/1762863791689_Uttaranchal_University.webp';
+                        }
+                      }}
                       dangerouslySetInnerHTML={{ __html: seg.html }}
                     />
                   ) : (

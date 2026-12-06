@@ -140,8 +140,8 @@ service cloud.firestore {
         && data.status in ['draft', 'pending_review', 'published', 'scheduled']
         && data.metaTitle is string && data.metaTitle.size() <= 160
         && data.metaDescription is string && data.metaDescription.size() <= 320
-        && data.focusKeyword is string && data.focusKeyword.size() <= 160
-        && (!('primaryKeyword' in data) || (data.primaryKeyword is string && data.primaryKeyword.size() <= 160))
+        && data.focusKeyword is string && data.focusKeyword.size() <= 250
+        && (!('primaryKeyword' in data) || (data.primaryKeyword is string && data.primaryKeyword.size() <= 250))
         && data.canonicalUrl is string && data.canonicalUrl.size() <= 500
         && data.robots in ['index, follow', 'noindex, follow', 'noindex, nofollow']
         && data.ogTitle is string && data.ogTitle.size() <= 160
@@ -184,6 +184,16 @@ service cloud.firestore {
         && data.robotsTxt is string && data.robotsTxt.size() <= 2000
         && data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 128
         && data.updatedAt is timestamp;
+    }
+
+    function isValidPublicMedia(data) {
+      return data.keys().hasAll(['mimeType', 'dataBase64', 'sizeBytes', 'uploadedBy', 'createdAt'])
+        && data.keys().hasOnly(['mimeType', 'dataBase64', 'sizeBytes', 'uploadedBy', 'createdAt'])
+        && data.mimeType in ['image/png', 'image/jpeg', 'image/webp', 'image/gif']
+        && data.dataBase64 is string && data.dataBase64.size() >= 16 && data.dataBase64.size() <= 950000
+        && data.sizeBytes is number && data.sizeBytes >= 1 && data.sizeBytes <= 700000
+        && data.uploadedBy is string && data.uploadedBy.size() >= 1 && data.uploadedBy.size() <= 128
+        && data.createdAt is timestamp;
     }
 
     // --- Collection Match Blocks ---
@@ -337,6 +347,19 @@ service cloud.firestore {
     match /test/{docId} {
       allow get: if docId == 'connection';
       allow list, write: if false;
+    }
+
+    // 10. Persistent Uploaded Media Blobs (UUID-keyed)
+    match /public_media/{fileId} {
+      allow get: if isValidId(fileId);
+      allow list: if isAdmin();
+      allow create: if isValidId(fileId)
+        && isAdmin()
+        && isValidPublicMedia(incoming())
+        && incoming().uploadedBy == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(fileId) && isAdmin();
     }
   }
 }

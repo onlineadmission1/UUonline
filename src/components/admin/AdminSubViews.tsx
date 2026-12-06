@@ -160,6 +160,12 @@ export function DashboardView({
                         '/assets/images/1762863791689_Uttaranchal_University.webp'
                       )}
                       alt={post.imageAlt || post.title}
+                      onError={(e) => {
+                        if (e.currentTarget.dataset.fallbackApplied === '1') return;
+                        e.currentTarget.dataset.fallbackApplied = '1';
+                        e.currentTarget.src =
+                          '/assets/images/1762863791689_Uttaranchal_University.webp';
+                      }}
                       className="w-12 h-9 rounded object-cover border border-gray-200 shrink-0"
                     />
                     <div className="min-w-0">
@@ -266,6 +272,7 @@ export function AllBlogsView({
   const [deleteTarget, setDeleteTarget] = useState<BlogPostDoc | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [togglingId, setTogglingId] = useState<string | null>(null);
+  const [missingImgIds, setMissingImgIds] = useState<Record<string, boolean>>({});
   const [actionError, setActionError] = useState('');
 
   const PAGE_SIZE = 8;
@@ -420,16 +427,29 @@ export function AllBlogsView({
                   <td className="py-3 px-4">
                     <div className="flex items-center gap-3">
                       <img
+                        key={post.featuredImage || post.id}
                         src={sanitizeUrl(
                           post.featuredImage,
                           '/assets/images/1762863791689_Uttaranchal_University.webp'
                         )}
                         alt={post.imageAlt || post.title}
+                        onError={(e) => {
+                          if (e.currentTarget.dataset.fallbackApplied === '1') return;
+                          e.currentTarget.dataset.fallbackApplied = '1';
+                          e.currentTarget.src =
+                            '/assets/images/1762863791689_Uttaranchal_University.webp';
+                          setMissingImgIds((prev) => ({ ...prev, [post.id]: true }));
+                        }}
                         className="w-12 h-9 rounded object-cover border border-gray-200 shrink-0"
                       />
                       <div className="min-w-0 max-w-xs">
                         <p className="font-semibold text-gray-900 truncate">{post.title}</p>
                         <p className="text-xs text-gray-500 font-mono truncate">/{post.slug}/</p>
+                        {missingImgIds[post.id] && (
+                          <p className="text-[11px] font-semibold text-amber-700 mt-0.5">
+                            Featured image missing — edit &amp; re-upload
+                          </p>
+                        )}
                       </div>
                     </div>
                   </td>
@@ -889,6 +909,12 @@ export function AuthorsView({
                     '/assets/images/1762863769855_Uttaranchal_University_logo.webp'
                   )}
                   alt={a.name}
+                  onError={(e) => {
+                    if (e.currentTarget.dataset.fallbackApplied === '1') return;
+                    e.currentTarget.dataset.fallbackApplied = '1';
+                    e.currentTarget.src =
+                      '/assets/images/1762863769855_Uttaranchal_University_logo.webp';
+                  }}
                   className="w-11 h-11 rounded-full object-cover border border-gray-200 shrink-0"
                 />
                 <div>
@@ -960,6 +986,7 @@ export function MediaLibraryView({
   const [altText, setAltText] = useState('');
   const [uploading, setUploading] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [missingMediaIds, setMissingMediaIds] = useState<Record<string, boolean>>({});
   const [err, setErr] = useState('');
 
   const handleUpload = async (file: File | undefined) => {
@@ -1015,12 +1042,28 @@ export function MediaLibraryView({
         <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
           {media.map((item) => (
             <div key={item.id} className="bg-white border border-gray-200 rounded-xl overflow-hidden flex flex-col">
-              <div className="aspect-video bg-gray-100">
+              <div className="aspect-video bg-gray-100 relative">
                 <img
-                  src={sanitizeUrl(item.url)}
+                  key={item.url}
+                  src={sanitizeUrl(
+                    item.url,
+                    '/assets/images/1762863791689_Uttaranchal_University.webp'
+                  )}
                   alt={item.altText || item.name}
+                  onError={(e) => {
+                    if (e.currentTarget.dataset.fallbackApplied === '1') return;
+                    e.currentTarget.dataset.fallbackApplied = '1';
+                    e.currentTarget.src =
+                      '/assets/images/1762863791689_Uttaranchal_University.webp';
+                    setMissingMediaIds((prev) => ({ ...prev, [item.id]: true }));
+                  }}
                   className="w-full h-full object-cover"
                 />
+                {missingMediaIds[item.id] && (
+                  <span className="absolute top-2 left-2 px-2 py-0.5 rounded bg-amber-600 text-white text-[10px] font-bold shadow">
+                    File missing — re-upload
+                  </span>
+                )}
               </div>
               <div className="p-3 space-y-2 flex-1 flex flex-col justify-between">
                 <div>

@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
   Award,
   BadgeCheck,
@@ -35,6 +35,7 @@ interface ProgramDetailPageProps {
 
 export function ProgramDetailPage({ onOpenModal }: ProgramDetailPageProps) {
   const { programSlug } = useParams<{ programSlug: string }>();
+  const navigate = useNavigate();
   const resolved = getProgramDetailBySlug(programSlug);
 
   const [openSemesterIdx, setOpenSemesterIdx] = useState<number>(0);
@@ -213,9 +214,18 @@ export function ProgramDetailPage({ onOpenModal }: ProgramDetailPageProps) {
               Home
             </Link>
             <ChevronRight className="w-3.5 h-3.5 text-gray-400" />
-            <a href="/#programs" className="hover:text-[#0081cd] font-medium">
+            <button
+              type="button"
+              onClick={() => {
+                navigate('/');
+                setTimeout(() => {
+                  document.getElementById('programs')?.scrollIntoView({ behavior: 'smooth' });
+                }, 80);
+              }}
+              className="hover:text-[#0081cd] font-medium cursor-pointer"
+            >
               Programs
-            </a>
+            </button>
             <ChevronRight className="w-3.5 h-3.5 text-gray-400" />
             <span className="text-[#064290] font-semibold truncate">{spec.headline}</span>
           </div>

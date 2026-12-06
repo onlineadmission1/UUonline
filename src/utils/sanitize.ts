@@ -137,7 +137,10 @@ export function parseContentWithLeadForms(sanitizedHtml: string): ContentSegment
 }
 
 export function sanitizeHtmlContent(html: string): string {
-  const clean = DOMPurify.sanitize(html, {
+  const normalizedHtml = html
+    .replace(/<h1(\b[^>]*)>/gi, '<h2$1>')
+    .replace(/<\/h1>/gi, '</h2>');
+  const clean = DOMPurify.sanitize(normalizedHtml, {
     ALLOWED_TAGS: [
       'h2',
       'h3',
@@ -233,7 +236,18 @@ export function sanitizeHtmlContent(html: string): string {
   return doc.body.innerHTML;
 }
 
-export function processContentWithToc(rawHtml: string): {
+function normalizeComparisonText(value: string): string {
+  return value
+    .toLowerCase()
+    .replace(/&amp;/g, 'and')
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+}
+
+export function processContentWithToc(
+  rawHtml: string,
+  articleTitle?: string
+): {
   sanitizedHtml: string;
   toc: TocHeading[];
 } {
@@ -243,6 +257,39 @@ export function processContentWithToc(rawHtml: string): {
   }
 
   const doc = new DOMParser().parseFromString(sanitized, 'text/html');
+
+  // Remove leading empty spacer paragraphs before inspecting first real element
+  while (
+    doc.body.firstElementChild &&
+    doc.body.firstElementChild.tagName.toLowerCase() === 'p' &&
+    !(doc.body.firstElementChild.textContent || '').replace(/\u00a0/g, ' ').trim() &&
+    !doc.body.firstElementChild.querySelector('img')
+  ) {
+    doc.body.firstElementChild.remove();
+  }
+
+  // Deduplicate pasted leading H2/H3/H4 heading when it repeats the article H1 title
+  if (articleTitle) {
+    const firstEl = doc.body.firstElementChild;
+    const normalizedTitle = normalizeComparisonText(articleTitle);
+    if (firstEl && /^h[234]$/i.test(firstEl.tagName) && normalizedTitle) {
+      const normalizedHeading = normalizeComparisonText(firstEl.textContent || '');
+      if (normalizedHeading === normalizedTitle) {
+        firstEl.remove();
+      }
+    }
+  }
+
+  // Wrap tables in a horizontal scroll container so wide tables never break mobile layout
+  doc.querySelectorAll('table').forEach((table) => {
+    const parent = table.parentElement;
+    if (parent && parent.classList.contains('blog-table-scroll')) return;
+    const wrapper = doc.createElement('div');
+    wrapper.className = 'blog-table-scroll w-full overflow-x-auto my-5 rounded-lg border border-gray-200';
+    table.replaceWith(wrapper);
+    wrapper.appendChild(table);
+  });
+
   const toc: TocHeading[] = [];
   const usedIds = new Set<string>();
 

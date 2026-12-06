@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { BadgeCheck, CheckCircle2, ChevronDown, Lock, ShieldCheck, X } from 'lucide-react';
 import {
   COUNTRIES_LIST,
@@ -57,14 +57,26 @@ export function LeadModal({
     }
   }, [isOpen, preselectedCourse]);
 
+  const handleResetAndClose = useCallback(() => {
+    setSubmitted(false);
+    setName('');
+    setEmail('');
+    setPhone('');
+    setStateValue('');
+    setCourseValue('');
+    setErrors({});
+    setSubmitError('');
+    onClose();
+  }, [onClose]);
+
   useEffect(() => {
     if (!isOpen) return;
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape') handleResetAndClose();
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, onClose]);
+  }, [isOpen, handleResetAndClose]);
 
   if (!isOpen) return null;
 
@@ -167,23 +179,14 @@ export function LeadModal({
     }
   };
 
-  const handleResetAndClose = () => {
-    setSubmitted(false);
-    setName('');
-    setEmail('');
-    setPhone('');
-    setStateValue('');
-    setCourseValue('');
-    setErrors({});
-    setSubmitError('');
-    onClose();
-  };
-
   return (
     <div
       role="dialog"
       aria-modal="true"
       aria-labelledby="modal-title"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) handleResetAndClose();
+      }}
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
     >
       <div className="bg-white relative w-full max-w-lg rounded-lg border border-gray-200 p-4 sm:p-6 shadow-xl max-h-[90vh] overflow-y-auto">

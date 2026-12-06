@@ -61,10 +61,15 @@ export function evaluateBlogSeo(post: Partial<BlogPostDoc>): {
     {
       id: 'keyword-title',
       label: 'Focus Keyword in Title or Meta Title',
-      passed:
-        Boolean(focusKeyword) &&
-        (title.toLowerCase().includes(focusKeyword) ||
-          metaTitle.toLowerCase().includes(focusKeyword)),
+      passed: Boolean(focusKeyword) &&
+        focusKeyword
+          .split(',')
+          .map((k) => k.trim())
+          .filter(Boolean)
+          .some(
+            (kw) =>
+              title.toLowerCase().includes(kw) || metaTitle.toLowerCase().includes(kw)
+          ),
       detail: effectiveKeyword ? `"${effectiveKeyword}"` : 'Not set',
     },
     {

@@ -181,8 +181,17 @@ export function MediaPickerModal({ isOpen, uid, onSelect, onClose }: MediaPicker
                   >
                     <div className="aspect-video bg-gray-100 overflow-hidden">
                       <img
-                        src={sanitizeUrl(asset.url)}
+                        src={sanitizeUrl(
+                          asset.url,
+                          '/assets/images/1762863791689_Uttaranchal_University.webp'
+                        )}
                         alt={asset.altText || asset.name}
+                        onError={(e) => {
+                          if (e.currentTarget.dataset.fallbackApplied === '1') return;
+                          e.currentTarget.dataset.fallbackApplied = '1';
+                          e.currentTarget.src =
+                            '/assets/images/1762863791689_Uttaranchal_University.webp';
+                        }}
                         className="w-full h-full object-cover"
                       />
                     </div>

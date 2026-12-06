@@ -112,6 +112,9 @@ export function verifyRulesStructure() {
   if (!rules.includes('match /leads/{leadId}')) {
     throw new Error('Missing /leads match block');
   }
+  if (!rules.includes('match /public_media/{fileId}')) {
+    throw new Error('Missing /public_media match block');
+  }
   return { verified: true, casesCount: DIRTY_DOZEN_CASES.length };
 }
 
