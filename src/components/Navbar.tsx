@@ -112,8 +112,11 @@ export function Navbar({ onOpenModal }: NavbarProps) {
               className="flex shrink-0 items-center h-[42px] sm:h-[52px] lg:h-[56px]"
             >
               <img
-                src="/assets/images/24_onlineUU.png"
+                src="/assets/images/24_onlineUU.webp"
                 alt="Online Uttaranchal University - 25+ Years of Excellence"
+                width={180}
+                height={56}
+                decoding="async"
                 referrerPolicy="no-referrer"
                 className="h-full w-auto object-contain"
               />

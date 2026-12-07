@@ -42,8 +42,12 @@ export function AboutUniversitySection({ onOpenModal }: AboutUniversitySectionPr
 
           <div className="lg:col-span-6">
             <img
-              src="/src/assets/images/uttaranchal_campus_aerial_1795970486038.jpg"
+              src="/src/assets/images/uttaranchal_campus_aerial.webp"
               alt="Aerial view of Uttaranchal University campus in Dehradun"
+              width={1200}
+              height={670}
+              loading="lazy"
+              decoding="async"
               referrerPolicy="no-referrer"
               className="w-full h-auto object-cover rounded-xs shadow-xs"
             />

@@ -20,6 +20,8 @@ export function SampleCertificateSection({ onOpenModal }: SampleCertificateSecti
               alt="Sample Certificate"
               width={450}
               height={600}
+              loading="lazy"
+              decoding="async"
               referrerPolicy="no-referrer"
               className="h-full w-full max-w-[380px] mx-auto object-contain rounded"
             />

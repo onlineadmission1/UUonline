@@ -2,6 +2,7 @@ import 'dotenv/config';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import compression from 'compression';
 import express from 'express';
 
 const PORT = Number(process.env.PORT) || 3000;
@@ -33,23 +34,32 @@ const SUPABASE_TABLE_NAME = /^[a-zA-Z0-9_]+$/.test(process.env.SUPABASE_TABLE_NA
 
 const LEAD_RATE_WINDOW_MS = 15 * 60 * 1000;
 const LEAD_RATE_MAX = 25;
+const API_RATE_WINDOW_MS = 5 * 60 * 1000;
+const API_RATE_MAX = 60;
 const LEAD_DEDUP_WINDOW_MS = 10 * 60 * 1000;
+
 const leadRateStore = new Map<string, { count: number; resetAt: number }>();
+const apiRateStore = new Map<string, { count: number; resetAt: number }>();
 const leadDedupStore = new Map<string, number>();
 
-function checkLeadRateLimit(ip: string): boolean {
+function checkWindowRateLimit(
+  store: Map<string, { count: number; resetAt: number }>,
+  key: string,
+  max: number,
+  windowMs: number
+): boolean {
   const now = Date.now();
-  if (leadRateStore.size > 5000) {
-    for (const [key, val] of leadRateStore.entries()) {
-      if (val.resetAt <= now) leadRateStore.delete(key);
+  if (store.size > 5000) {
+    for (const [k, val] of store.entries()) {
+      if (val.resetAt <= now) store.delete(k);
     }
   }
-  const entry = leadRateStore.get(ip);
+  const entry = store.get(key);
   if (!entry || entry.resetAt <= now) {
-    leadRateStore.set(ip, { count: 1, resetAt: now + LEAD_RATE_WINDOW_MS });
+    store.set(key, { count: 1, resetAt: now + windowMs });
     return true;
   }
-  if (entry.count >= LEAD_RATE_MAX) {
+  if (entry.count >= max) {
     return false;
   }
   entry.count += 1;
@@ -64,14 +74,46 @@ function isDuplicateLeadSubmission(key: string): boolean {
     }
   }
   const expiresAt = leadDedupStore.get(key);
-  if (expiresAt && expiresAt > now) {
-    return true;
-  }
-  return false;
+  return Boolean(expiresAt && expiresAt > now);
 }
 
 function markLeadSubmitted(key: string): void {
   leadDedupStore.set(key, Date.now() + LEAD_DEDUP_WINDOW_MS);
+}
+
+function getClientIp(req: express.Request): string {
+  const ip = (req.ip || req.socket?.remoteAddress || 'unknown').trim();
+  return ip || 'unknown';
+}
+
+function isPlainObject(val: unknown): val is Record<string, unknown> {
+  return typeof val === 'object' && val !== null && !Array.isArray(val);
+}
+
+function isAllowedOrigin(req: express.Request): boolean {
+  const originHeader = req.get('origin');
+  if (!originHeader) return true;
+  try {
+    const parsedOrigin = new URL(originHeader);
+    const reqHost = String(req.get('host') || '').toLowerCase();
+    if (reqHost && parsedOrigin.host.toLowerCase() === reqHost) {
+      return true;
+    }
+    const configuredAppUrl = (process.env.APP_URL || '').trim();
+    if (configuredAppUrl) {
+      try {
+        const parsedApp = new URL(configuredAppUrl);
+        if (parsedOrigin.host.toLowerCase() === parsedApp.host.toLowerCase()) {
+          return true;
+        }
+      } catch {
+        // Ignore malformed APP_URL
+      }
+    }
+    return false;
+  } catch {
+    return false;
+  }
 }
 
 function getSupabaseTableEndpoint(): string {
@@ -292,7 +334,7 @@ function getSafeOrigin(req: express.Request): string {
   const rawHost = String(req.headers.host || '').trim();
   const safeHost = /^[a-zA-Z0-9.-]+(?::\d{1,5})?$/.test(rawHost)
     ? rawHost
-    : 'www.onlineuu.in';
+    : 'uuadmission.online';
   return `${proto}://${safeHost}`;
 }
 
@@ -314,7 +356,7 @@ async function fetchPublishedFromFirestoreRest(config: FirebaseConfig) {
               value: { stringValue: 'published' },
             },
           },
-          limit: 1000,
+          limit: 500,
         },
       }),
     }).catch(() => null),
@@ -324,7 +366,7 @@ async function fetchPublishedFromFirestoreRest(config: FirebaseConfig) {
       body: JSON.stringify({
         structuredQuery: {
           from: [{ collectionId: 'categories' }],
-          limit: 500,
+          limit: 200,
         },
       }),
     }).catch(() => null),
@@ -367,42 +409,161 @@ async function fetchPublishedFromFirestoreRest(config: FirebaseConfig) {
   return { blogs, categories };
 }
 
+async function checkUpstreamHealth(config: FirebaseConfig): Promise<{
+  firestore: 'ok' | 'degraded';
+  supabase: 'ok' | 'degraded';
+}> {
+  const dbId = configIdOrDefault(config.firestoreDatabaseId);
+  const firestoreUrl = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(config.projectId)}/databases/${encodeURIComponent(dbId)}/documents:runQuery`;
+
+  const [firestoreResp, supabaseResp] = await Promise.all([
+    fetchWithTimeout(
+      firestoreUrl,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          structuredQuery: {
+            from: [{ collectionId: 'categories' }],
+            limit: 1,
+          },
+        }),
+      },
+      5000
+    ).catch(() => null),
+    fetchWithTimeout(
+      RAW_SUPABASE_API_URL,
+      {
+        method: 'GET',
+        headers: {
+          apikey: SUPABASE_API_KEY,
+        },
+      },
+      5000
+    ).catch(() => null),
+  ]);
+
+  return {
+    firestore: firestoreResp && firestoreResp.ok ? 'ok' : 'degraded',
+    supabase: supabaseResp && supabaseResp.status < 500 ? 'ok' : 'degraded',
+  };
+}
+
 async function startServer() {
   const app = express();
-  app.disable('x-powered-by');
-  const firebaseConfig = loadFirebaseConfig();
+  const isProd = process.env.NODE_ENV === 'production';
 
+  app.disable('x-powered-by');
+  app.set('trust proxy', 1);
+
+  const firebaseConfig = loadFirebaseConfig();
   fs.mkdirSync(UPLOAD_DIR, { recursive: true });
 
+  // Fast compression for HTML, CSS, JS, JSON, SVG, XML
+  app.use(compression({ threshold: 1024 }));
+
+  // Baseline Security Headers & Production CSP
   app.use((req, res, next) => {
-    res.setHeader('X-Content-Type-Options', 'nosniff');
-    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
-    res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
-    res.setHeader('X-Permitted-Cross-Domain-Policies', 'none');
     const proto = String(req.headers['x-forwarded-proto'] || req.protocol || '')
       .split(',')[0]
       .trim()
       .toLowerCase();
-    if (proto === 'https' || req.secure) {
+    const isHttps = proto === 'https' || req.secure;
+
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+    res.setHeader('X-Permitted-Cross-Domain-Policies', 'none');
+    res.setHeader('Cross-Origin-Opener-Policy', 'same-origin-allow-popups');
+    if (isHttps) {
       res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+    }
+
+    if (req.path.startsWith('/api/') || req.path.startsWith('/admin')) {
+      res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+    }
+
+    if (isProd) {
+      const cspDirectives = [
+        "default-src 'self'",
+        "script-src 'self' https://apis.google.com https://www.gstatic.com",
+        "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+        "img-src 'self' data: blob: https:",
+        "font-src 'self' https://fonts.gstatic.com data:",
+        "connect-src 'self' https://*.googleapis.com https://*.firebaseio.com wss://*.firebaseio.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com",
+        "frame-src 'self' https://*.firebaseapp.com https://accounts.google.com",
+        "object-src 'none'",
+        "base-uri 'self'",
+        "form-action 'self'",
+        "frame-ancestors 'self' https://aistudio.google.com https://*.googleusercontent.com",
+      ];
+      if (isHttps) {
+        cspDirectives.push('upgrade-insecure-requests');
+      }
+      res.setHeader('Content-Security-Policy', cspDirectives.join('; '));
+    }
+
+    next();
+  });
+
+  // Legacy logo PNG -> WebP permanent redirect (preserves search-indexed URLs)
+  app.get('/assets/images/24_onlineUU.png', (_req, res) => {
+    res.redirect(301, '/assets/images/24_onlineUU.webp');
+  });
+
+  // Render liveness health check (<5ms, zero external I/O)
+  app.get('/healthz', (_req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    res.status(200).json({
+      status: 'ok',
+      uptimeSec: Math.round(process.uptime()),
+    });
+  });
+
+  // Diagnostic API health endpoint (pass ?deep=1 for live Firestore & Supabase connectivity checks)
+  app.get('/api/health', async (req, res) => {
+    const clientIp = getClientIp(req);
+    if (!checkWindowRateLimit(apiRateStore, `health:${clientIp}`, API_RATE_MAX, API_RATE_WINDOW_MS)) {
+      res.status(429).json({ error: 'Too many requests.' });
+      return;
+    }
+
+    res.setHeader('Cache-Control', 'no-store');
+    if (req.query.deep !== '1') {
+      res.status(200).json({
+        status: 'ok',
+        uptimeSec: Math.round(process.uptime()),
+        timestamp: new Date().toISOString(),
+      });
+      return;
+    }
+
+    const startedAt = Date.now();
+    const checks = await checkUpstreamHealth(firebaseConfig);
+    const healthy = checks.firestore === 'ok' && checks.supabase === 'ok';
+    res.status(healthy ? 200 : 503).json({
+      status: healthy ? 'ok' : 'degraded',
+      uptimeSec: Math.round(process.uptime()),
+      latencyMs: Date.now() - startedAt,
+      checks,
+      timestamp: new Date().toISOString(),
+    });
+  });
+
+  // Route-scoped JSON parsers (2 MB only for admin image upload, 100 KB for all other routes)
+  const parseDefaultJson = express.json({ limit: '100kb' });
+  const parseUploadJson = express.json({ limit: '2mb' });
+
+  // Origin guard for mutating API requests
+  app.use('/api', (req, res, next) => {
+    if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method) && !isAllowedOrigin(req)) {
+      res.status(403).json({ error: 'Forbidden cross-origin request.' });
+      return;
     }
     next();
   });
 
-  app.use(express.json({ limit: '7mb' }));
-  app.use((err: unknown, _req: express.Request, res: express.Response, next: express.NextFunction) => {
-    const errObj = err as { type?: string; status?: number } | null;
-    if (errObj?.type === 'entity.parse.failed' || err instanceof SyntaxError) {
-      res.status(400).json({ error: 'Invalid JSON request payload.' });
-      return;
-    }
-    if (errObj?.type === 'entity.too.large') {
-      res.status(413).json({ error: 'Request payload is too large.' });
-      return;
-    }
-    next(err);
-  });
-
+  // Static & cloud-backed uploaded media
   app.use(
     '/uploads',
     express.static(UPLOAD_DIR, {
@@ -447,19 +608,118 @@ async function startServer() {
     res.status(404).send('Not Found');
   });
 
+  // Admin-only authenticated image upload endpoint (2 MB limit + rate-limited + magic-byte checked)
+  app.post('/api/media/upload', parseUploadJson, async (req, res) => {
+    try {
+      const clientIp = getClientIp(req);
+      if (!checkWindowRateLimit(apiRateStore, `media:${clientIp}`, API_RATE_MAX, API_RATE_WINDOW_MS)) {
+        res.status(429).json({ error: 'Too many requests. Please wait a few minutes.' });
+        return;
+      }
+
+      const adminUid = await verifyAdminBearerToken(req.headers.authorization, firebaseConfig);
+      if (!adminUid) {
+        res.status(401).json({ error: 'Unauthorized: verified administrator authentication required.' });
+        return;
+      }
+
+      if (!isPlainObject(req.body)) {
+        res.status(400).json({ error: 'Invalid request payload.' });
+        return;
+      }
+
+      const { mimeType, base64Data } = req.body as {
+        mimeType?: string;
+        base64Data?: string;
+      };
+
+      if (!mimeType || !MIME_TO_EXT[mimeType]) {
+        res.status(400).json({ error: 'Invalid image type. Allowed: PNG, JPEG, WEBP, GIF.' });
+        return;
+      }
+
+      if (!base64Data || typeof base64Data !== 'string') {
+        res.status(400).json({ error: 'Missing image data.' });
+        return;
+      }
+
+      const buffer = Buffer.from(base64Data, 'base64');
+      if (buffer.length === 0 || buffer.length > 680 * 1024) {
+        res.status(400).json({
+          error: 'Compressed image file must be between 1 byte and 680 KB for cloud persistence.',
+        });
+        return;
+      }
+
+      if (!isValidImageSignature(buffer, mimeType)) {
+        res.status(400).json({ error: 'File contents do not match the declared image format.' });
+        return;
+      }
+
+      const idToken = String(req.headers.authorization || '').slice(7).trim();
+      const normalizedBase64 = buffer.toString('base64');
+      if (normalizedBase64.length > 950000) {
+        res.status(400).json({ error: 'Encoded image exceeds 950 KB limit.' });
+        return;
+      }
+
+      const ext = MIME_TO_EXT[mimeType];
+      const fileUuid = crypto.randomUUID();
+      const safeFileName = `${fileUuid}.${ext}`;
+      const targetPath = path.resolve(UPLOAD_DIR, safeFileName);
+      if (!targetPath.startsWith(UPLOAD_DIR + path.sep)) {
+        res.status(400).json({ error: 'Invalid upload path.' });
+        return;
+      }
+
+      const persisted = await persistMediaBlobToFirestore(
+        firebaseConfig,
+        idToken,
+        fileUuid,
+        adminUid,
+        mimeType,
+        normalizedBase64,
+        buffer.length
+      );
+      if (!persisted) {
+        res.status(502).json({ error: 'Failed to persist uploaded image in cloud storage.' });
+        return;
+      }
+
+      try {
+        fs.writeFileSync(targetPath, buffer);
+      } catch {
+        // Cloud persistence already succeeded in Firestore public_media
+      }
+      res.json({
+        url: `/uploads/${safeFileName}`,
+        mimeType,
+        sizeBytes: buffer.length,
+      });
+    } catch (error) {
+      console.error('Upload error:', error);
+      res.status(500).json({ error: 'Failed to process image upload.' });
+    }
+  });
+
+  // Strict 100 KB JSON body parser for remaining /api routes
+  app.use('/api', parseDefaultJson);
+
   // Public lead capture endpoint -> forwards validated leads exclusively to Supabase
   app.post('/api/leads', async (req, res) => {
     try {
-      const clientIp =
-        String(req.headers['x-forwarded-for'] || req.ip || 'unknown')
-          .split(',')[0]
-          .trim() || 'unknown';
-      if (!checkLeadRateLimit(clientIp)) {
+      const clientIp = getClientIp(req);
+      if (!checkWindowRateLimit(leadRateStore, `lead:${clientIp}`, LEAD_RATE_MAX, LEAD_RATE_WINDOW_MS)) {
         res.status(429).json({ error: 'Too many requests. Please wait a few minutes and try again.' });
         return;
       }
 
-      const body = (req.body || {}) as Record<string, unknown>;
+      if (!isPlainObject(req.body)) {
+        res.status(400).json({ error: 'Invalid JSON request payload.' });
+        return;
+      }
+
+      const body = req.body;
       const stripCtrl = (val: string) => val.replace(/[\u0000-\u001f\u007f]/g, ' ').trim();
       const name = typeof body.name === 'string' ? stripCtrl(body.name).slice(0, 120) : '';
       const email =
@@ -545,9 +805,15 @@ async function startServer() {
     }
   });
 
-  // Admin-only authenticated endpoint to inspect Supabase leads (uses optional server-side service role key)
+  // Admin-only authenticated endpoint to inspect Supabase leads
   app.get('/api/admin/leads', async (req, res) => {
     try {
+      const clientIp = getClientIp(req);
+      if (!checkWindowRateLimit(apiRateStore, `admin:${clientIp}`, API_RATE_MAX, API_RATE_WINDOW_MS)) {
+        res.status(429).json({ error: 'Too many requests. Please wait a few minutes.' });
+        return;
+      }
+
       const adminUid = await verifyAdminBearerToken(req.headers.authorization, firebaseConfig);
       if (!adminUid) {
         res.status(401).json({ error: 'Unauthorized: verified administrator authentication required.' });
@@ -581,6 +847,12 @@ async function startServer() {
   // Admin-only authenticated endpoint to delete a lead in Supabase
   app.delete('/api/admin/leads/:id', async (req, res) => {
     try {
+      const clientIp = getClientIp(req);
+      if (!checkWindowRateLimit(apiRateStore, `admin:${clientIp}`, API_RATE_MAX, API_RATE_WINDOW_MS)) {
+        res.status(429).json({ error: 'Too many requests. Please wait a few minutes.' });
+        return;
+      }
+
       const adminUid = await verifyAdminBearerToken(req.headers.authorization, firebaseConfig);
       if (!adminUid) {
         res.status(401).json({ error: 'Unauthorized: verified administrator authentication required.' });
@@ -619,99 +891,27 @@ async function startServer() {
     }
   });
 
-  // Admin-only authenticated image upload endpoint with magic-byte verification
-  app.post('/api/media/upload', async (req, res) => {
-    try {
-      const adminUid = await verifyAdminBearerToken(req.headers.authorization, firebaseConfig);
-      if (!adminUid) {
-        res.status(401).json({ error: 'Unauthorized: verified administrator authentication required.' });
-        return;
-      }
-
-      const { mimeType, base64Data } = req.body as {
-        mimeType?: string;
-        base64Data?: string;
-      };
-
-      if (!mimeType || !MIME_TO_EXT[mimeType]) {
-        res.status(400).json({ error: 'Invalid image type. Allowed: PNG, JPEG, WEBP, GIF.' });
-        return;
-      }
-
-      if (!base64Data || typeof base64Data !== 'string') {
-        res.status(400).json({ error: 'Missing image data.' });
-        return;
-      }
-
-      const buffer = Buffer.from(base64Data, 'base64');
-      if (buffer.length === 0 || buffer.length > 680 * 1024) {
-        res.status(400).json({
-          error: 'Compressed image file must be between 1 byte and 680 KB for cloud persistence.',
-        });
-        return;
-      }
-
-      if (!isValidImageSignature(buffer, mimeType)) {
-        res.status(400).json({ error: 'File contents do not match the declared image format.' });
-        return;
-      }
-
-      const idToken = String(req.headers.authorization || '').slice(7).trim();
-      const normalizedBase64 = buffer.toString('base64');
-      if (normalizedBase64.length > 950000) {
-        res.status(400).json({ error: 'Encoded image exceeds 950 KB limit.' });
-        return;
-      }
-
-      const ext = MIME_TO_EXT[mimeType];
-      const fileUuid = crypto.randomUUID();
-      const safeFileName = `${fileUuid}.${ext}`;
-      const targetPath = path.resolve(UPLOAD_DIR, safeFileName);
-      if (!targetPath.startsWith(UPLOAD_DIR + path.sep)) {
-        res.status(400).json({ error: 'Invalid upload path.' });
-        return;
-      }
-
-      const persisted = await persistMediaBlobToFirestore(
-        firebaseConfig,
-        idToken,
-        fileUuid,
-        adminUid,
-        mimeType,
-        normalizedBase64,
-        buffer.length
-      );
-      if (!persisted) {
-        res.status(502).json({ error: 'Failed to persist uploaded image in cloud storage.' });
-        return;
-      }
-
-      try {
-        fs.writeFileSync(targetPath, buffer);
-      } catch {
-        // Cloud persistence already succeeded in Firestore public_media
-      }
-      res.json({
-        url: `/uploads/${safeFileName}`,
-        mimeType,
-        sizeBytes: buffer.length,
-      });
-    } catch (error) {
-      console.error('Upload error:', error);
-      res.status(500).json({ error: 'Failed to process image upload.' });
-    }
-  });
-
   // Admin-only delete uploaded file endpoint
   app.delete('/api/media/file', async (req, res) => {
     try {
+      const clientIp = getClientIp(req);
+      if (!checkWindowRateLimit(apiRateStore, `media:${clientIp}`, API_RATE_MAX, API_RATE_WINDOW_MS)) {
+        res.status(429).json({ error: 'Too many requests. Please wait a few minutes.' });
+        return;
+      }
+
       const adminUid = await verifyAdminBearerToken(req.headers.authorization, firebaseConfig);
       if (!adminUid) {
         res.status(401).json({ error: 'Unauthorized: verified administrator authentication required.' });
         return;
       }
 
-      const { url } = (req.body || {}) as { url?: string };
+      if (!isPlainObject(req.body)) {
+        res.status(400).json({ error: 'Invalid request payload.' });
+        return;
+      }
+
+      const { url } = req.body as { url?: string };
       if (!url || typeof url !== 'string' || !url.startsWith('/uploads/')) {
         res.status(400).json({ error: 'Not a local uploaded file URL.' });
         return;
@@ -744,6 +944,20 @@ async function startServer() {
     }
   });
 
+  // Return clean JSON 400/413 for malformed JSON or oversized JSON bodies
+  app.use((err: unknown, _req: express.Request, res: express.Response, next: express.NextFunction) => {
+    const errObj = err as { type?: string; status?: number } | null;
+    if (errObj?.type === 'entity.parse.failed' || err instanceof SyntaxError) {
+      res.status(400).json({ error: 'Invalid JSON request payload.' });
+      return;
+    }
+    if (errObj?.type === 'entity.too.large') {
+      res.status(413).json({ error: 'Request payload is too large.' });
+      return;
+    }
+    next(err);
+  });
+
   // Explicit 404 for unknown API endpoints
   app.all('/api/*', (_req, res) => {
     res.status(404).json({ error: 'API endpoint not found.' });
@@ -773,7 +987,7 @@ async function startServer() {
     ];
 
     res.setHeader('Content-Type', 'application/xml; charset=utf-8');
-    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('Cache-Control', 'public, max-age=300');
     res.send(
       `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urlEntries.join('\n')}\n</urlset>\n`
     );
@@ -802,11 +1016,11 @@ async function startServer() {
       // Fallback to default
     }
     res.setHeader('Content-Type', 'text/plain; charset=utf-8');
-    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('Cache-Control', 'public, max-age=300');
     res.send(robotsText);
   });
 
-  if (process.env.NODE_ENV !== 'production') {
+  if (!isProd) {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
       server: { middlewareMode: true },
@@ -815,11 +1029,32 @@ async function startServer() {
     app.use(vite.middlewares);
   } else {
     const distDir = path.resolve(ROOT_DIR, 'dist');
-    app.use(express.static(distDir));
+    app.use(
+      express.static(distDir, {
+        etag: true,
+        lastModified: true,
+        index: false,
+        setHeaders: (res, filePath) => {
+          const normalized = filePath.replace(/\\/g, '/');
+          if (normalized.endsWith('/index.html')) {
+            res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+          } else if (
+            normalized.includes('/assets/') &&
+            /\.(js|css|woff2?)$/i.test(normalized) &&
+            !normalized.includes('/assets/images/')
+          ) {
+            res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+          } else if (/\.(webp|png|jpe?g|gif|svg|ico)$/i.test(normalized)) {
+            res.setHeader('Cache-Control', 'public, max-age=2592000');
+          }
+        },
+      })
+    );
     app.get(['/assets/*', '/src/assets/*'], (_req, res) => {
       res.status(404).send('Not Found');
     });
     app.get('*', (_req, res) => {
+      res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
       res.sendFile(path.resolve(distDir, 'index.html'));
     });
   }
@@ -830,4 +1065,3 @@ async function startServer() {
 }
 
 startServer();
-

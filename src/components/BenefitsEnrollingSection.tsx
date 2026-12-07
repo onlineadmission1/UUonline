@@ -130,8 +130,12 @@ export function BenefitsEnrollingSection({ onOpenModal }: BenefitsEnrollingSecti
       {/* Desktop Right-Side Photograph with Seamless Left Gradient Fade */}
       <div className="hidden lg:block absolute inset-y-0 right-0 w-[62%] pointer-events-none">
         <img
-          src="/src/assets/images/enrolling_benefits_photo_1795969466501.jpg"
+          src="/src/assets/images/enrolling_benefits_photo.webp"
           alt="Student learning on laptop at Online Uttaranchal University"
+          width={1100}
+          height={821}
+          loading="lazy"
+          decoding="async"
           referrerPolicy="no-referrer"
           className="w-full h-full object-cover object-center"
         />
@@ -212,8 +216,12 @@ export function BenefitsEnrollingSection({ onOpenModal }: BenefitsEnrollingSecti
       {/* Mobile / Tablet Photo Strip */}
       <div className="block lg:hidden relative h-64 sm:h-80 w-full overflow-hidden">
         <img
-          src="/src/assets/images/enrolling_benefits_photo_1795969466501.jpg"
+          src="/src/assets/images/enrolling_benefits_photo.webp"
           alt="Student learning on laptop at Online Uttaranchal University"
+          width={1100}
+          height={821}
+          loading="lazy"
+          decoding="async"
           referrerPolicy="no-referrer"
           className="w-full h-full object-cover object-top"
         />

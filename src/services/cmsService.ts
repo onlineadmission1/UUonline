@@ -5,6 +5,7 @@ import {
   doc,
   getDoc,
   getDocs,
+  limit,
   orderBy,
   query,
   serverTimestamp,
@@ -156,7 +157,8 @@ export async function fetchPublishedBlogs(): Promise<BlogPostDoc[]> {
   try {
     const q = query(
       collection(db, 'blogs'),
-      where('status', '==', 'published')
+      where('status', '==', 'published'),
+      limit(200)
     );
     const snap = await getDocs(q);
     const posts = snap.docs.map((d) => ({ id: d.id, ...d.data() }) as BlogPostDoc);
@@ -171,7 +173,8 @@ export async function fetchPublishedBlogBySlug(slug: string): Promise<BlogPostDo
     const q = query(
       collection(db, 'blogs'),
       where('status', '==', 'published'),
-      where('slug', '==', slug)
+      where('slug', '==', slug),
+      limit(1)
     );
     const snap = await getDocs(q);
     if (snap.empty) return null;
@@ -187,7 +190,11 @@ export async function fetchPublishedBlogsByCategory(
   categoryId?: string
 ): Promise<BlogPostDoc[]> {
   try {
-    const q = query(collection(db, 'blogs'), where('status', '==', 'published'));
+    const q = query(
+      collection(db, 'blogs'),
+      where('status', '==', 'published'),
+      limit(200)
+    );
     const snap = await getDocs(q);
     const posts = snap.docs
       .map((d) => ({ id: d.id, ...d.data() }) as BlogPostDoc)
@@ -204,7 +211,7 @@ export async function fetchPublishedBlogsByCategory(
 
 export async function fetchCategories(): Promise<BlogCategory[]> {
   try {
-    const q = query(collection(db, 'categories'), orderBy('name', 'asc'));
+    const q = query(collection(db, 'categories'), orderBy('name', 'asc'), limit(100));
     const snap = await getDocs(q);
     return snap.docs.map((d) => ({ id: d.id, ...d.data() }) as BlogCategory);
   } catch (error) {
@@ -214,7 +221,7 @@ export async function fetchCategories(): Promise<BlogCategory[]> {
 
 export async function fetchAuthors(): Promise<BlogAuthor[]> {
   try {
-    const q = query(collection(db, 'authors'), orderBy('name', 'asc'));
+    const q = query(collection(db, 'authors'), orderBy('name', 'asc'), limit(100));
     const snap = await getDocs(q);
     return snap.docs.map((d) => ({ id: d.id, ...d.data() }) as BlogAuthor);
   } catch (error) {
@@ -234,7 +241,7 @@ export async function fetchSiteSettings(): Promise<SiteSettings | null> {
 // --- Admin Queries & Mutations ---
 export async function fetchAllBlogsAdmin(): Promise<BlogPostDoc[]> {
   try {
-    const snap = await getDocs(collection(db, 'blogs'));
+    const snap = await getDocs(query(collection(db, 'blogs'), limit(300)));
     const posts = snap.docs.map((d) => ({ id: d.id, ...d.data() }) as BlogPostDoc);
     return posts.sort((a, b) => {
       const aDate = a.publishedAt || a.scheduledAt || '';
@@ -629,7 +636,7 @@ export async function deleteAuthor(id: string): Promise<void> {
 // --- Media Library ---
 export async function fetchMediaAssets(): Promise<MediaAsset[]> {
   try {
-    const q = query(collection(db, 'media'), orderBy('createdAt', 'desc'));
+    const q = query(collection(db, 'media'), orderBy('createdAt', 'desc'), limit(200));
     const snap = await getDocs(q);
     return snap.docs.map((d) => ({ id: d.id, ...d.data() }) as MediaAsset);
   } catch (error) {
@@ -897,7 +904,7 @@ export async function fetchLeadsAdminWithStatus(): Promise<{
 
   let legacyLeads: AdmissionLead[] = [];
   try {
-    const q = query(collection(db, 'leads'), orderBy('createdAt', 'desc'));
+    const q = query(collection(db, 'leads'), orderBy('createdAt', 'desc'), limit(500));
     const snap = await getDocs(q);
     legacyLeads = snap.docs.map((d) => ({
       id: d.id,

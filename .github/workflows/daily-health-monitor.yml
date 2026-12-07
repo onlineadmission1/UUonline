@@ -1,0 +1,99 @@
+name: Daily Production Health Monitor (8:00 AM IST)
+
+on:
+  schedule:
+    # 02:30 UTC daily = 08:00 AM IST (Asia/Kolkata)
+    - cron: '30 2 * * *'
+  workflow_dispatch:
+    inputs:
+      target_url:
+        description: 'Target URL to check'
+        required: false
+        default: 'https://uuadmission.online'
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  monitor:
+    name: Production Health, Security & Performance Check
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+
+      - name: Run dependency security audit summary
+        id: audit
+        continue-on-error: true
+        run: |
+          bun audit > audit-report.txt 2>&1 || true
+          cat audit-report.txt
+
+      - name: Run live site, API, SSL, asset & header monitor
+        id: health
+        continue-on-error: true
+        env:
+          MONITOR_TARGET_URL: ${{ github.event.inputs.target_url || 'https://uuadmission.online' }}
+        run: |
+          node scripts/monitor.mjs --url "$MONITOR_TARGET_URL" --json-out monitor-report.json
+
+      - name: Publish Step Summary
+        if: always()
+        run: |
+          echo "## Daily 8:00 AM IST Health Monitor" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Target: \`${{ github.event.inputs.target_url || 'https://uuadmission.online' }}\`" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Monitor Status: **${{ steps.health.outcome }}**" >> "$GITHUB_STEP_SUMMARY"
+          if [ -f monitor-report.json ]; then
+            echo '```json' >> "$GITHUB_STEP_SUMMARY"
+            cat monitor-report.json >> "$GITHUB_STEP_SUMMARY"
+            echo '```' >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Open or update diagnostic GitHub issue on failure
+        if: steps.health.outcome == 'failure'
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            let details = 'Monitor exited with failure. See workflow run logs for details.';
+            if (fs.existsSync('monitor-report.json')) {
+              details = '```json\n' + fs.readFileSync('monitor-report.json', 'utf8').slice(0, 6000) + '\n```';
+            }
+            const title = '[Daily Monitor] Production Health Alert';
+            const body = `Automated 8:00 AM IST health check detected one or more issues on \`${process.env.GITHUB_SERVER_URL}/${context.repo.owner}/${context.repo.repo}\`.\n\n### Diagnostic Snapshot\n${details}\n\n[Inspect Workflow Run](${process.env.GITHUB_SERVER_URL}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId})`;
+
+            const { data: openIssues } = await github.rest.issues.listForRepo({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              state: 'open',
+              per_page: 20,
+            });
+            const existing = openIssues.find((i) => i.title === title);
+            if (existing) {
+              await github.rest.issues.createComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: existing.number,
+                body,
+              });
+            } else {
+              await github.rest.issues.create({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                title,
+                body,
+              });
+            }
+
+      - name: Fail job if health check failed
+        if: steps.health.outcome == 'failure'
+        run: exit 1

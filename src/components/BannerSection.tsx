@@ -20,6 +20,8 @@ export function BannerSection() {
             alt="Online Uttaranchal University Banner"
             width={1920}
             height={600}
+            fetchPriority="high"
+            decoding="async"
             referrerPolicy="no-referrer"
             className="w-full h-auto object-cover"
           />
@@ -33,6 +35,8 @@ export function BannerSection() {
             alt="Online Uttaranchal University Banner"
             width={768}
             height={768}
+            fetchPriority="high"
+            decoding="async"
             referrerPolicy="no-referrer"
             className="w-full h-auto object-cover"
           />

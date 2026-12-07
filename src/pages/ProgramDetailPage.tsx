@@ -234,9 +234,10 @@ export function ProgramDetailPage({ onOpenModal }: ProgramDetailPageProps) {
         {/* Official Style Program Hero + Embedded Supabase Lead Capture Form */}
         <section className="relative overflow-hidden bg-gradient-to-br from-[#06295d] via-[#064290] to-[#0b58b4] text-white py-10 lg:py-14">
           <img
-            src="/src/assets/images/uttaranchal_campus_aerial_1795970486038.jpg"
+            src="/src/assets/images/uttaranchal_campus_aerial.webp"
             alt="Uttaranchal University Dehradun Campus"
             aria-hidden="true"
+            decoding="async"
             className="absolute inset-0 w-full h-full object-cover opacity-15 pointer-events-none"
           />
 

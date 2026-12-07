@@ -94,6 +94,10 @@ export function ProgramsSection({ onOpenModal }: ProgramsSectionProps) {
                         <img
                           src={prog.courseImg}
                           alt={prog.course}
+                          width={681}
+                          height={648}
+                          loading="lazy"
+                          decoding="async"
                           referrerPolicy="no-referrer"
                           className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-300"
                         />

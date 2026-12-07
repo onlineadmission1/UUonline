@@ -1,0 +1,25 @@
+services:
+  - type: web
+    name: UUonline
+    runtime: node
+    region: oregon
+    # Current Render tier is 'free' ($0/mo, spins down after 15m inactivity causing 30-60s cold starts).
+    # Upgrade to 'starter' ($7/mo) in Render Dashboard for always-on zero-downtime hosting.
+    plan: free
+    branch: main
+    buildCommand: bun install --frozen-lockfile && bun run build
+    startCommand: bun run start
+    healthCheckPath: /healthz
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: APP_URL
+        value: https://uuadmission.online
+      - key: SUPABASE_TABLE_NAME
+        value: leads
+      - key: SUPABASE_API_URL
+        sync: false
+      - key: SUPABASE_API_KEY
+        sync: false
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false

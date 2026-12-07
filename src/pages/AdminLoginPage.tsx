@@ -217,8 +217,10 @@ export function AdminLoginPage() {
         <div className="max-w-5xl mx-auto flex items-center justify-between gap-4">
           <Link to="/" className="h-11 flex items-center">
             <img
-              src="/assets/images/24_onlineUU.png"
+              src="/assets/images/24_onlineUU.webp"
               alt="Online Uttaranchal University"
+              width={142}
+              height={44}
               className="h-full w-auto object-contain"
             />
           </Link>

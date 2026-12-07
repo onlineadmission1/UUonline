@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { BrowserRouter, Link, Route, Routes } from 'react-router-dom';
 import { AboutUniversitySection } from './components/AboutUniversitySection';
 import { AcademicPartnersSection } from './components/AcademicPartnersSection';
@@ -19,13 +19,31 @@ import { RankingSection } from './components/RankingSection';
 import { SampleCertificateSection } from './components/SampleCertificateSection';
 import { WhyChooseSection } from './components/WhyChooseSection';
 import { WorkforceNeedsSection } from './components/WorkforceNeedsSection';
-import { FirebaseProvider } from './contexts/FirebaseContext';
-import { AdminDashboardPage } from './pages/AdminDashboardPage';
-import { AdminLoginPage } from './pages/AdminLoginPage';
-import { BlogDetailPage } from './pages/BlogDetailPage';
-import { BlogListPage } from './pages/BlogListPage';
-import { ProgramDetailPage } from './pages/ProgramDetailPage';
 import { applyDefaultSiteSeo } from './utils/seo';
+
+const ProgramDetailPage = lazy(() =>
+  import('./pages/ProgramDetailPage').then((m) => ({ default: m.ProgramDetailPage }))
+);
+const BlogListPage = lazy(() =>
+  import('./pages/BlogListPage').then((m) => ({ default: m.BlogListPage }))
+);
+const BlogDetailPage = lazy(() =>
+  import('./pages/BlogDetailPage').then((m) => ({ default: m.BlogDetailPage }))
+);
+const AdminRoutes = lazy(() =>
+  import('./routes/AdminRoutes').then((m) => ({ default: m.AdminRoutes }))
+);
+
+function RouteLoadingFallback() {
+  return (
+    <div className="min-h-screen bg-[#f8f9fb] flex items-center justify-center font-poppins">
+      <div className="text-center space-y-3">
+        <div className="w-8 h-8 border-3 border-[#064290] border-t-transparent rounded-full animate-spin mx-auto" />
+        <p className="text-sm text-gray-600">Loading page...</p>
+      </div>
+    </div>
+  );
+}
 
 function HomeLandingPage({
   onOpenModal,
@@ -118,8 +136,8 @@ export default function App() {
 
   return (
     <ErrorBoundary>
-      <FirebaseProvider>
-        <BrowserRouter>
+      <BrowserRouter>
+        <Suspense fallback={<RouteLoadingFallback />}>
           <Routes>
             <Route path="/" element={<HomeLandingPage onOpenModal={handleOpenModal} />} />
             <Route
@@ -142,20 +160,17 @@ export default function App() {
             />
             <Route path="/blogs/:slug" element={<BlogDetailPage onOpenModal={handleOpenModal} />} />
             <Route path="/blogs/:slug/" element={<BlogDetailPage onOpenModal={handleOpenModal} />} />
-            <Route path="/admin/login" element={<AdminLoginPage />} />
-            <Route path="/admin/login/" element={<AdminLoginPage />} />
-            <Route path="/admin" element={<AdminDashboardPage />} />
-            <Route path="/admin/" element={<AdminDashboardPage />} />
+            <Route path="/admin/*" element={<AdminRoutes />} />
             <Route path="*" element={<NotFoundPage onOpenModal={handleOpenModal} />} />
           </Routes>
-          <LeadModal
-            isOpen={modalOpen}
-            sourceEvent={modalSource}
-            preselectedCourse={preselectedCourse}
-            onClose={() => setModalOpen(false)}
-          />
-        </BrowserRouter>
-      </FirebaseProvider>
+        </Suspense>
+        <LeadModal
+          isOpen={modalOpen}
+          sourceEvent={modalSource}
+          preselectedCourse={preselectedCourse}
+          onClose={() => setModalOpen(false)}
+        />
+      </BrowserRouter>
     </ErrorBoundary>
   );
 }

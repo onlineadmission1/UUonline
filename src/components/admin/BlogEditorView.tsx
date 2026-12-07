@@ -49,7 +49,8 @@ import {
   processContentWithToc,
   sanitizeUrl,
 } from '../../utils/sanitize';
-import { evaluateBlogSeo, slugify } from '../../utils/seo';
+import { evaluateBlogSeo } from '../../utils/blogSeo';
+import { slugify } from '../../utils/seo';
 import { LeadCaptureCardPreview } from '../blog/LeadCaptureCardPreview';
 import { MediaPickerModal } from './MediaPickerModal';
 import { RichTextEditor } from './RichTextEditor';

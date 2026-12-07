@@ -14,6 +14,8 @@ function UgcEntitledBadge() {
         alt="UGC Entitled"
         width={80}
         height={64}
+        loading="lazy"
+        decoding="async"
         referrerPolicy="no-referrer"
         className="w-[74%] h-[64%] object-contain grayscale contrast-125"
       />
@@ -222,6 +224,8 @@ const APPROVAL_BADGES: ApprovalBadge[] = [
         alt="National Assessment and Accreditation Council (NAAC)"
         width={96}
         height={96}
+        loading="lazy"
+        decoding="async"
         referrerPolicy="no-referrer"
         className="w-[88%] h-[88%] object-contain"
       />
@@ -236,6 +240,8 @@ const APPROVAL_BADGES: ApprovalBadge[] = [
         alt="All India Council for Technical Education (AICTE)"
         width={96}
         height={96}
+        loading="lazy"
+        decoding="async"
         referrerPolicy="no-referrer"
         className="w-[88%] h-[88%] object-contain"
       />
@@ -250,6 +256,8 @@ const APPROVAL_BADGES: ApprovalBadge[] = [
         alt="Association of Indian Universities (AIU)"
         width={96}
         height={96}
+        loading="lazy"
+        decoding="async"
         referrerPolicy="no-referrer"
         className="w-[88%] h-[88%] object-contain"
       />
@@ -279,6 +287,8 @@ const APPROVAL_BADGES: ApprovalBadge[] = [
         alt="World Education Services (WES)"
         width={96}
         height={96}
+        loading="lazy"
+        decoding="async"
         referrerPolicy="no-referrer"
         className="w-[92%] h-[92%] object-contain"
       />
@@ -298,6 +308,8 @@ const APPROVAL_BADGES: ApprovalBadge[] = [
         alt="World's Universities with Real Impact (WURI)"
         width={96}
         height={96}
+        loading="lazy"
+        decoding="async"
         referrerPolicy="no-referrer"
         className="w-[92%] h-[92%] object-contain"
       />
@@ -312,6 +324,8 @@ const APPROVAL_BADGES: ApprovalBadge[] = [
         alt="CII Industrial Innovation Awards 2022"
         width={96}
         height={96}
+        loading="lazy"
+        decoding="async"
         referrerPolicy="no-referrer"
         className="w-[90%] h-[90%] object-contain"
       />
@@ -331,6 +345,8 @@ const APPROVAL_BADGES: ApprovalBadge[] = [
         alt="ISO 9001:2015 Certified Quality Management System"
         width={96}
         height={96}
+        loading="lazy"
+        decoding="async"
         referrerPolicy="no-referrer"
         className="w-[88%] h-[88%] object-contain"
       />
@@ -350,6 +366,8 @@ const APPROVAL_BADGES: ApprovalBadge[] = [
         alt="THE WEEK 5th Multidisciplinary Emerging University, 2023 All India"
         width={96}
         height={96}
+        loading="lazy"
+        decoding="async"
         referrerPolicy="no-referrer"
         className="w-[92%] h-[92%] object-contain"
       />

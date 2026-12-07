@@ -17,7 +17,8 @@ import {
   sanitizeUrl,
   stripHtmlToText,
 } from '../utils/sanitize';
-import { applyBlogArticleSeo, applyDefaultSiteSeo } from '../utils/seo';
+import { applyBlogArticleSeo } from '../utils/blogSeo';
+import { applyDefaultSiteSeo } from '../utils/seo';
 
 interface BlogDetailPageProps {
   onOpenModal: (source: ModalSource, preselectedCourse?: string) => void;

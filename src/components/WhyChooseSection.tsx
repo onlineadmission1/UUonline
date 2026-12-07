@@ -26,6 +26,8 @@ export function WhyChooseSection() {
                     alt={item.title}
                     width={45}
                     height={45}
+                    loading="lazy"
+                    decoding="async"
                     referrerPolicy="no-referrer"
                     className="mb-3 w-[45px] h-[45px] object-contain"
                   />
